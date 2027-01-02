@@ -16,7 +16,6 @@ import { usePermissions } from "~/contexts/PermissionContext";
 import { canAccessAdminPath } from "~/lib/admin-access";
 import { homeSmsQueryOptions } from "~/lib/api-query-options/dashboard-home";
 import { databaseSizeVars, roomUntilMonth } from "~/lib/database-room";
-import { SENDING_DIALOG } from "~/components/admin/settings/sending-dialogs";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { RouteErrorComponent } from "~/lib/route-error";
 import { adminCalendarDateKey } from "~/lib/admin-time";
@@ -136,9 +135,13 @@ function HomePage() {
   const newFeedLinks = feed.data?.policy.productCatalogEnabled ? feed.data.newFeedLinks : 0;
   const needsHeaderMenu = placements.data !== undefined && !placements.data.some(({ placement, menuDeletedAt, publicationItemCount }) =>
     placement.surface === "header" && placement.isEnabled && !menuDeletedAt && (publicationItemCount ?? 0) > 0);
-  const smsBlocked = Boolean(sms.data?.activeProvider) && sms.data?.activeProviderConfigured === false;
+  // The store's own SMS and its marketing, each through its own service; one reason for both is said once.
+  const smsBlocked = sms.data?.activeProvider && !sms.data.activeProviderConfigured ? sms.data.activeProviderError ?? "" : null;
+  const marketingSmsError = sms.data?.marketingProvider && !sms.data.marketingProviderConfigured ? sms.data.marketingProviderError ?? "" : null;
+  const marketingSmsBlocked = marketingSmsError === smsBlocked ? null : marketingSmsError;
   // Customers' or staff's order emails wait, because email cannot send yet.
   const emailWaitedForBy = canOpen("/admin/settings/notifications") ? setupGuide.data?.emailWaitedForBy ?? null : null;
+  const emailStopped = canOpen("/admin/settings/notifications") ? setupGuide.data?.emailStopped ?? null : null;
   // Custom code saved before the store asked what it is for waits for the visitor's permission now:
   // whoever can answer hears it here, not only on the tracking page.
   const canAnswerScripts = isSuperAdmin || (permissions.has(ADMIN_PERMISSIONS.ANALYTICS_VIEW) && permissions.has(ADMIN_PERMISSIONS.ANALYTICS_EDIT));
@@ -159,7 +162,7 @@ function HomePage() {
   const checks = [homeOrders, lowStock, feed, placements, sms, setupGuide].filter((query) => query.isEnabled);
   const unchecked = checks.filter((query) => query.isError);
   const checking = checks.some((query) => query.data === undefined && !query.isError);
-  const caughtUp = !checking && unchecked.length === 0 && orderWork.length === 0 && disputeCount === 0 && lowProducts === 0 && feedGaps === 0 && newFeedLinks === 0 && !needsHeaderMenu && !smsBlocked && !emailWaitedForBy && waitingScripts === 0 && onlinePaymentBlocked === 0 && refusingApps.length === 0 && oldRates.length === 0 && !storageFilling;
+  const caughtUp = !checking && unchecked.length === 0 && orderWork.length === 0 && disputeCount === 0 && lowProducts === 0 && feedGaps === 0 && newFeedLinks === 0 && !needsHeaderMenu && smsBlocked === null && marketingSmsBlocked === null && !emailWaitedForBy && !emailStopped && waitingScripts === 0 && onlinePaymentBlocked === 0 && refusingApps.length === 0 && oldRates.length === 0 && !storageFilling;
 
   return (
     <div className="space-y-4 pb-8">
@@ -289,14 +292,19 @@ function HomePage() {
                 </TodoLink>
               );
             })}
-            {smsBlocked ? (
-              <TodoLink to="/admin/settings/notifications" icon={<TriangleAlert className="h-4 w-4" />}>
-                {t("smsCannotSend", { reason: sms.data?.activeProviderError ?? "" })}
+            {([["storeSmsStopped", smsBlocked], ["marketingSmsStopped", marketingSmsBlocked]] as const).map(([key, reason]) => reason === null ? null : (
+              <TodoLink key={key} to="/admin/settings/notifications" search={{ part: "sending" }} icon={<TriangleAlert className="h-4 w-4" />}>
+                {t(key, { reason })}
+              </TodoLink>
+            ))}
+            {emailWaitedForBy ? (
+              <TodoLink to="/admin/settings/notifications" search={{ part: "email" }} icon={<TriangleAlert className="h-4 w-4" />}>
+                {t(emailWaitedForBy === "customers" ? "customerEmailsWait" : "orderEmailsNeedSetup")}
               </TodoLink>
             ) : null}
-            {emailWaitedForBy ? (
-              <TodoLink to="/admin/settings/notifications" hash={SENDING_DIALOG.email} icon={<TriangleAlert className="h-4 w-4" />}>
-                {t(emailWaitedForBy === "customers" ? "customerEmailsWait" : "orderEmailsNeedSetup")}
+            {emailStopped ? (
+              <TodoLink to="/admin/settings/notifications" search={{ part: "email" }} icon={<TriangleAlert className="h-4 w-4" />}>
+                {t(emailStopped === "store" ? "storeEmailStopped" : "marketingEmailStopped")}
               </TodoLink>
             ) : null}
             {waitingScripts > 0 ? (

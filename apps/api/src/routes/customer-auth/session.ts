@@ -24,7 +24,8 @@ import { getCredentialEncryptionKey, getCustomerSessionHashKey } from "../../uti
 import { requestAppProviders } from "../../plugins/providers/app-providers";
 import { getTrustedClientIp } from "../../utils/client-ip";
 import { customerAuthProfileSchema } from "./shared";
-import { sendAuthOtp } from "../../background/otp-sender";
+import { codeMessage, sendAuthOtp } from "../../background/otp-sender";
+import { codeSentSchema } from "../../schemas/code-sent";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
@@ -53,6 +54,7 @@ const sendOtpRoute = createRoute({
   responses: {
     200: jsonResponse("Code sent", successEnvelope(z.object({
       message: z.string(),
+      sent: codeSentSchema,
       resendAfterSeconds: z.number().int(),
     }))),
   },
@@ -75,9 +77,9 @@ app.openapi(sendOtpRoute, async (c) => {
     appProviders: requestAppProviders(c),
   });
 
-  if (result.otpDelivery) await sendAuthOtp(c, c.get("db"), result.otpDelivery);
+  const answer = await sendAuthOtp(c, c.get("db"), result.otpDelivery);
 
-  return ok(c, { message: result.message, resendAfterSeconds: result.resendAfterSeconds });
+  return ok(c, { message: codeMessage(answer, result.message), ...answer, resendAfterSeconds: result.resendAfterSeconds });
 });
 
 // ─── POST /verify-otp ────────────────────────────────────────────────────────

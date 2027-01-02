@@ -15,6 +15,7 @@ const SUB_PAGES = [
   { page: "integrations", key: "aiApps", slug: "ai" },
   { page: "notifications", key: "customerMessages", slug: "customers" },
   { page: "notifications", key: "staffAlerts", slug: "staff" },
+  { page: "notifications", key: "emailSenders", slug: "email" },
   { page: "notifications", key: "sending", slug: "sending" },
 ] as const;
 
@@ -95,6 +96,8 @@ export const SETTINGS_CARDS = [
   { page: "notifications", card: "customerNotifications", subPage: "customerMessages", anchors: ["customer-rule-"] },
   { page: "notifications", card: "browserNotifications", subPage: "customerMessages" },
   { page: "notifications", card: "staffNotifications", subPage: "staffAlerts", anchors: ["staff-emails"] },
+  { page: "notifications", card: "storeEmail", subPage: "emailSenders", anchors: ["email-"] },
+  { page: "notifications", card: "marketingEmail", subPage: "emailSenders" },
   { page: "notifications", card: "sending", subPage: "sending", anchors: ["sending-"] },
   { page: "notifications", card: "chatApps", subPage: "sending" },
   { page: "webhooks", card: "webhooks" },

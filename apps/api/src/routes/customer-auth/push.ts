@@ -8,6 +8,7 @@ import {
   deletePushSubscription,
   hasPushSubscription,
   parsePushSubscription,
+  pushAddress,
   savePushSubscription,
   webPushPublicKey,
   webPushSender,
@@ -22,7 +23,7 @@ const stateSchema = z.object({
   publicKey: z.string().nullable(),
   /** The store can send (a master secret and an https store or dashboard address). */
   available: z.boolean(),
-  /** This browser (the `endpoint` asked about) is subscribed to this account. */
+  /** This browser (the `endpoint` asked about) is subscribed to this account, at the store's address in use. */
   subscribed: z.boolean(),
 });
 
@@ -43,7 +44,7 @@ app.openapi(createRoute({
   const [publicKey, sender, subscribed] = await Promise.all([
     webPushPublicKey(c.env),
     webPushSender(c.env),
-    endpoint ? hasPushSubscription(c.get("db"), { audience: "customer", customerId }, endpoint) : Promise.resolve(false),
+    endpoint ? hasPushSubscription(c.get("db"), { audience: "customer", customerId }, endpoint, pushAddress(c.env, "customer")) : Promise.resolve(false),
   ]);
   return ok(c, { publicKey, available: Boolean(publicKey && sender), subscribed });
 });
@@ -69,7 +70,7 @@ app.openapi(createRoute({
   responses: { 200: jsonResponse("Subscribed", successEnvelope(z.object({ subscribed: z.literal(true) }))) },
 }), async (c) => {
   const customerId = await requireAccountId(c);
-  await savePushSubscription(c.get("db"), { audience: "customer", customerId }, parsePushSubscription(c.req.valid("json")));
+  await savePushSubscription(c.get("db"), { audience: "customer", customerId }, parsePushSubscription(c.req.valid("json")), { origin: c.req.header("origin"), env: c.env });
   return ok(c, { subscribed: true as const });
 });
 

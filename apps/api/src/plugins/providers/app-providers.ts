@@ -23,6 +23,8 @@ import type {
 import { getPluginInstallation, type PluginInstallation } from "@scalius/core/modules/plugins";
 import { parseQualifiedProviderId, type PluginProviderDeclaration } from "@scalius/shared/plugins/providers";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
+import { localizedPluginManifest } from "@scalius/shared/plugins/manifest-translation";
+import { appTextIn, type AppText } from "@scalius/shared/plugins/reader-text";
 import { ValidationError } from "../../utils/api-error";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import { appCourierHistoryProvider } from "./courier-history";
@@ -76,7 +78,12 @@ async function resolveChoice(
   kind: AppProviderKind,
   id: string,
 ): Promise<AppProviderChoice<AppProviderKind>> {
-  const notInstalled = { provider: null, issue: `The ${PORT_NAMES[kind]} app provider you chose is not installed. Choose another provider.` };
+  // Staff read why in their language; anyone else reads English.
+  const unusable = (issue: AppText) => ({ provider: null, issue: appTextIn(issue, runtime.language ?? null) });
+  const notInstalled = unusable({
+    en: `The ${PORT_NAMES[kind]} app provider you chose is not installed. Choose another provider.`,
+    bn: "আপনি যে অ্যাপ বেছেছিলেন সেটি এখন ইনস্টল করা নেই। অন্য একটি বাছুন।",
+  });
   const parsed = parseQualifiedProviderId(id);
   if (!parsed) return notInstalled;
   // Cached public output that depends on this answer (sign-in channels) follows the app's state.
@@ -88,12 +95,12 @@ async function resolveChoice(
     // A provider of a feature that is off: say which switch turns it on.
     const declared = installation.declaredManifest.providers.find((provider) => provider.kind === kind && provider.id === parsed.providerId);
     if (!declared) return notInstalled;
-    const name = installation.manifest.name;
-    if (installation.status !== "active") return { provider: null, issue: `Activate ${name} in Apps to use it.` };
-    const feature = installation.declaredManifest.features.find((entry) => entry.providers.includes(declared.id));
+    const { name, features } = localizedPluginManifest(installation.declaredManifest, runtime.language);
+    if (installation.status !== "active") return unusable({ en: `Activate ${name} in Apps to use it.`, bn: `এটি ব্যবহার করতে অ্যাপে গিয়ে ${name} চালু করুন।` });
+    const feature = features.find((entry) => entry.providers.includes(declared.id));
     // On (or in the base) but outside the approved grant: an update asked for this port and it waits for approval.
-    if (!feature || installation.features.includes(feature.id)) return { provider: null, issue: `Approve the access ${name} asks for in Apps to use it.` };
-    return { provider: null, issue: `Turn on ${feature.name} in ${name}'s features to use it.` };
+    if (!feature || installation.features.includes(feature.id)) return unusable({ en: `Approve the access ${name} asks for in Apps to use it.`, bn: `এটি ব্যবহার করতে অ্যাপে গিয়ে ${name} যে অনুমতি চায় তা দিন।` });
+    return unusable({ en: `Turn on ${feature.name} in ${name}'s features to use it.`, bn: `এটি ব্যবহার করতে ${name}-এর ফিচারে গিয়ে ${feature.name} চালু করুন।` });
   }
   const settings = await readAppProviderSettings(runtime, installation, declaration, encryptionKey);
   if (!settings.enabled || settings.missingFields.length > 0 || settings.credentialErrors.length > 0) {

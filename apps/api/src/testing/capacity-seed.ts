@@ -44,7 +44,7 @@ export function seedCatalog(sqlite: DatabaseSync): void {
       ('media_linen', 'linen.jpg', 'image', 'media/linen.jpg', 1, 'image/jpeg', 'ready', 1600, 1600, 1600);
     INSERT INTO product_media (id, product_id, media_id, is_primary, sort_order) VALUES ('pmed_linen', 'p_linen', 'media_linen', 1, 0);
     INSERT INTO settings (id, key, value, type, category)
-      VALUES ('email', 'document', '{"provider":"cloudflare","sender":"shop@shop.test","resendApiKey":""}', 'json', 'email');
+      VALUES ('email', 'document', '{"provider":"","sender":"shop@shop.test","resendApiKey":""}', 'json', 'email');
     INSERT INTO settings (id, key, value, type, category)
       VALUES ('auth', 'document', '{"email":"optional","whatsapp":"off","channels":["email"]}', 'json', 'customer_auth');
   `);

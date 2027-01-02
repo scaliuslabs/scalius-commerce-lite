@@ -7,6 +7,7 @@ import {
   StaffNotificationsCard,
   WebPushAddressNotice,
 } from "~/components/admin/settings/NotificationSettings";
+import { EmailSenders, loadEmailSenders } from "~/components/admin/settings/LateEmailSenders";
 import { AppKindCard } from "~/components/admin/settings/AppKindCard";
 import { BrowserNotificationsCard } from "~/components/admin/settings/BrowserNotificationsCard";
 import { notificationsSummary } from "~/components/admin/settings/notification-channel-policy";
@@ -38,8 +39,9 @@ export const Route = createFileRoute("/admin/settings/notifications")({
       ...(part === "customerMessages" ? [queryClient.ensureQueryData(appProvidersQuery("push"))] : []),
       // "Notifications on this device": this staff member's devices.
       ...(part === "staffAlerts" ? [queryClient.ensureQueryData(webPushQuery)] : []),
+      ...(part === "emailSenders" ? [loadEmailSenders(), queryClient.ensureQueryData(emailQuery)] : []),
       ...(part === "sending"
-        ? [queryClient.ensureQueryData(emailQuery), queryClient.ensureQueryData(smsQuery), queryClient.ensureQueryData(appProvidersQuery("messaging"))]
+        ? [queryClient.ensureQueryData(smsQuery), ...(["sms", "messaging"] as const).map((kind) => queryClient.ensureQueryData(appProvidersQuery(kind)))]
         : []),
     ]);
     return { title: part ? translate(settingsSubPageMessages, part) : null };
@@ -71,6 +73,13 @@ function NotificationsPage() {
       </SettingsPage>
     );
   }
+  if (key === "emailSenders") {
+    return (
+      <SettingsPage page="notifications" subPage="emailSenders">
+        <EmailSenders />
+      </SettingsPage>
+    );
+  }
   if (key === "sending") {
     return (
       <SettingsPage page="notifications" subPage="sending" readOnly={!canEdit}>
@@ -83,13 +92,13 @@ function NotificationsPage() {
   return <NotificationsList />;
 }
 
-/** The three parts, each with its state in one line. */
+/** The parts, each with its state in one line. */
 function NotificationsList() {
   const t = useMessages(settingsSubPageSummaryMessages);
   const n = useMessages(notificationsMessages);
   const rules = useQuery(customerRulesQuery).data;
   const summary = rules ? notificationsSummary(rules) : null;
-  const sender = (channel: "email" | "sms" | "whatsapp") =>
+  const sender = (channel: "sms" | "whatsapp") =>
     t("channel", { channel: n(channel), state: n(summary!.senders[channel] ? "ready" : "notSetUp") });
   return (
     <SettingsPage page="notifications">
@@ -100,7 +109,8 @@ function NotificationsList() {
         states={summary ? {
           customerMessages: t("customerMessages", { on: summary.customerOn, total: summary.customerTotal }),
           staffAlerts: `${t("staffAlerts", { on: summary.staffOn, total: summary.staffTotal })} · ${t("orderEmails", { count: summary.orderEmails })}`,
-          sending: [sender("email"), sender("sms"), sender("whatsapp")].join(" · "),
+          emailSenders: n(summary.senders.email ? "ready" : "notSetUp"),
+          sending: [sender("sms"), sender("whatsapp")].join(" · "),
         } : {}}
       />
     </SettingsPage>

@@ -17,6 +17,7 @@ export const CODE_KIND: Readonly<Record<string, BuyerApiErrorKind>> = {
   idempotency_key_reused: "conflict",
   validation_error: "invalid", invalid_input: "invalid", bad_request: "invalid",
   rate_limited: "rateLimited", too_many_requests: "rateLimited",
+  code_not_sent: "codeNotSent", last_code_works: "lastCodeWorks",
   code_recently_sent: "codeJustSent", code_limit_reached: "codeLimitReached",
   code_refused: "codeRefused", invalid_code: "codeRefused", invalid_otp: "codeRefused", otp_expired: "codeRefused", code_expired: "codeRefused",
   otp_unavailable: "codesUnavailable", code_channel_unavailable: "codesUnavailable", no_code_channel: "noCodeChannel",
@@ -64,6 +65,8 @@ export function buyerApiErrorKind(payload: unknown, status?: number): BuyerApiEr
   const code = typeof rawCode === "string" ? rawCode.toLowerCase() : undefined;
   // Not the connection: the store has no exchange rate to sell in this market with.
   if (code === "market_prices_unavailable") return "marketPricesUnavailable";
+  // Nor this: the store's sender did not take the code, and another way may.
+  if (code === "code_not_sent") return record(inner?.details)?.reason === "last_code_works" ? "lastCodeWorks" : "codeNotSent";
   // Server failures never expose a validation or provider detail even if its code is recognized.
   if (status === 0 || status === 408 || (status !== undefined && status >= 500)) return "unavailable";
   const details = record(inner?.details) ?? record(outer?.details);

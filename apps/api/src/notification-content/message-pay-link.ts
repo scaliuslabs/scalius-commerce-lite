@@ -14,6 +14,7 @@ import { getUnpayableOrderReason } from "@scalius/core/modules/payments";
 import { orderDueMinor } from "@scalius/shared/order-due";
 import { readPhoneNumber } from "@scalius/core/utils/store-country";
 import { compactPhone } from "@scalius/shared/phone-input";
+import { getCredentialEncryptionKey } from "../utils/encryption-key";
 import type { PluginMessageRefusal } from "@scalius/shared/plugins/messaging";
 
 /**
@@ -75,14 +76,15 @@ export async function readPayableOrder(work: PayLinkWork, orderId: string, reade
   return (await payLinksOf(db, orderId)).off ? { refused: "links_off" } : { order: { presence: order.presence } };
 }
 
-/** A fresh link for the message that is leaving now, or why there is none. */
-export async function makeMessagePayLink(work: PayLinkWork, orderId: string, reader: PayLinkReader): Promise<{ url: string } | Refused> {
+/** The link for the message that is leaving now, or why there is none; `messageId` names that message, and every try of it carries the same link. */
+export async function makeMessagePayLink(work: PayLinkWork, orderId: string, reader: PayLinkReader, messageId: string | undefined): Promise<{ url: string } | Refused> {
   const storefrontUrl = work.env.STOREFRONT_URL;
   const found = await readPayableOrder(work, orderId, reader);
   if ("refused" in found) return found;
   // Without a Store URL no link opens anything.
   if (!buyerStorefrontLink(storefrontUrl, found.order.presence, "/")) return { refused: "not_payable" };
-  const link = await issuePayLink(work.db, { orderId, for: "message" });
+  const secret = getCredentialEncryptionKey(work.env as unknown as Record<string, unknown>);
+  const link = await issuePayLink(work.db, { orderId, for: "message", ...(messageId && secret ? { message: { id: messageId, secret } } : {}) });
   return link ? { url: buyerStorefrontLink(storefrontUrl, found.order.presence, link.path)! } : { refused: "links_off" };
 }
 

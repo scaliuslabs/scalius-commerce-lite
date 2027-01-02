@@ -85,6 +85,7 @@ interface TwoCodeWords {
   targets: CodeTargets;
   /** "We sent a code to your email and one to 01712-345678." */
   sent: (current: string, number: string) => string;
+  onItsWay: (current: string, number: string) => string;
   /** The label of each code field: "Code sent to your email". */
   codeSentTo: (target: string) => string;
   /** An empty or missing code: "Enter the code we sent to your email." */
@@ -105,6 +106,7 @@ const TWO_CODE_WORDS: Readonly<Record<StorefrontLanguage, TwoCodeWords>> = {
   en: {
     targets: { email: "your email", phone: "your current phone", number: (phone) => phone },
     sent: (current, number) => `We sent a code to ${current} and one to ${number}.`,
+    onItsWay: (current, number) => `One code is on its way to ${current} and one to ${number}.`,
     codeSentTo: (target) => `Code sent to ${target}`,
     enterCodeSentTo: (target) => `Enter the code we sent to ${target}.`,
     codesStillValid: "The codes we already sent still work. Enter them below.",
@@ -120,6 +122,7 @@ const TWO_CODE_WORDS: Readonly<Record<StorefrontLanguage, TwoCodeWords>> = {
   bn: {
     targets: { email: "আপনার ইমেইলে", phone: "আপনার বর্তমান ফোনে", number: (phone) => `${phone} নম্বরে` },
     sent: (current, number) => `${current} একটি কোড এবং ${number} আরেকটি কোড পাঠানো হয়েছে।`,
+    onItsWay: (current, number) => `${current} একটি কোড এবং ${number} আরেকটি কোড পাঠানো হচ্ছে।`,
     codeSentTo: (target) => `${target} পাঠানো কোড`,
     enterCodeSentTo: (target) => `${target} পাঠানো কোডটি লিখুন।`,
     codesStillValid: "আগে পাঠানো কোডগুলো এখনো ব্যবহার করা যাবে। নিচে কোডগুলো লিখুন।",
@@ -139,9 +142,9 @@ function twoCodeWords(): TwoCodeWords {
 }
 
 /** "We sent a code to your email and one to 01712-345678." in the page's language. */
-export function phoneCodesSentText(confirmWith: PhoneCodeConfirmWith, phone: string): string {
+export function phoneCodesSentText(confirmWith: PhoneCodeConfirmWith, phone: string, sent = true): string {
   const words = twoCodeWords();
-  return words.sent(words.targets[confirmWith], words.targets.number(pagePhone(phone)));
+  return (sent ? words.sent : words.onItsWay)(words.targets[confirmWith], words.targets.number(pagePhone(phone)));
 }
 
 /** A refusal of the phone routes in the page's words; `fallback` (the catalogue's) when it has none of its own. */
@@ -333,7 +336,7 @@ function renderNotice(prompt: PhoneVerificationPrompt, options: PhoneVerificatio
     if (result.success) {
       confirmWith = result.confirmWith;
       trigger.disabled = false;
-      openForm(phoneCodesSentText(confirmWith, target), result.resendAfterSeconds);
+      openForm(phoneCodesSentText(confirmWith, target, result.sent), result.resendAfterSeconds);
       return;
     }
     if (result.refusal === "codes_still_valid") {

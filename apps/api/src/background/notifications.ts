@@ -66,7 +66,7 @@ import { logOpsEvent } from "../utils/ops-log";
 
 type Db = ReturnType<typeof getDb>;
 
-type DispatchOutcome = { channel: string; provider: string; status: string; error?: string; providerStatus?: string | null; retryable: boolean };
+type DispatchOutcome = { channel: string; provider: string; status: string; error?: string; providerStatus?: string | null; retryable: boolean; until?: number };
 /** A blocked channel the message waits for. */
 type HeldChannel = { channel: NotificationProviderHealthChannel; provider: string };
 
@@ -105,9 +105,9 @@ const EARLIER_LET_GO_FREE = 3;
  * (on a detached context: background work has no request). Nothing is read until
  * a send needs it.
  */
-function messagingRuntime(db: Db, env: Env, ctx: ExecutionContext) {
+function messagingRuntime(db: Db, env: Env, ctx: ExecutionContext, source?: string) {
   const encryptionKey = getCredentialEncryptionKey(env as unknown as Record<string, unknown>);
-  return { env, encryptionKey, appProviders: backgroundAppProviders(env, db, ctx, encryptionKey) };
+  return { env, encryptionKey, appProviders: backgroundAppProviders(env, db, ctx, encryptionKey), source };
 }
 
 /**
@@ -127,6 +127,8 @@ async function dispatchOrderNotification(
     orderContext: () => Promise<OrderMessageContext>;
     notificationType: OrderNotificationType;
     data?: Record<string, unknown>;
+    /** What wrote the outbox row (`messageStartedBy`). */
+    source: string;
     waitsOn?: WaitsOn;
     waited?: boolean;
   },
@@ -137,6 +139,7 @@ async function dispatchOrderNotification(
     encryptionKey,
     env: runtimeEnv,
     outboxId: input.outboxId,
+    source: input.source,
     appProviders,
     orderContext: input.orderContext,
     emailSettings: readEmailSettingsOnce(db, { env: runtimeEnv, encryptionKey, appProviders }),
@@ -161,6 +164,8 @@ async function dispatchOrderNotification(
   const buyer = dispatched(customerNotificationResult);
   const retryableFailures = buyer.failures.map((failure) => `customer channels: ${failure}`);
   const staffHeld: HeldChannel[] = [];
+  const staffWaiting: string[] = [];
+  let until = buyer.until;
 
   // The staff side: the staff alert recorded once, then staff push and staff
   // emails. A failed order read fails only the channel that needed it.
@@ -179,7 +184,10 @@ async function dispatchOrderNotification(
       }),
     });
     for (const { channel, result, error } of staff) {
-      staffHeld.push(...dispatched(result).held);
+      const copy = dispatched(result);
+      staffHeld.push(...copy.held);
+      staffWaiting.push(...copy.waiting);
+      until = latest([until, copy.until]);
       if (error !== undefined) {
         console.error(`[notifications] ${channel} failed for ${input.orderId}:`, error instanceof Error ? error.name : "error");
         retryableFailures.push(channel === "staff email"
@@ -194,7 +202,7 @@ async function dispatchOrderNotification(
     retryableFailures.push("staff channels: settings read or staff alert failed");
   }
 
-  return { ...buyer, failures: retryableFailures, staffHeld };
+  return { ...buyer, failures: retryableFailures, staffHeld, staffWaiting, until };
 }
 
 /** What a message's channels answered: why it is tried again, and where. */
@@ -205,11 +213,17 @@ interface Dispatched {
   held: HeldChannel[];
   /** The channels a staff copy waits for: it holds no later message of the order back. */
   staffHeld: HeldChannel[];
-  /** The channels on which an earlier message goes first, or that wait for the order to be placed. */
+  /** The channels on which an earlier message goes first, or that wait for the order to be placed, or for a time the sender named. */
   waiting: string[];
+  /** The same of the staff copies: they hold no later message of the order back. */
+  staffWaiting: string[];
+  /** The last of the times senders named. */
+  until: number | null;
   /** It went to a provider, or tried to: not only let go. */
   sent: boolean;
 }
+
+const latest = (times: ReadonlyArray<number | null | undefined>): number | null => times.reduce<number | null>((last, time) => (time && time > (last ?? 0) ? time : last), null);
 
 function dispatched(result: { outcomes: DispatchOutcome[]; hasRetryableFailure: boolean } | undefined): Dispatched {
   const { outcomes = [], hasRetryableFailure = false } = result ?? {};
@@ -220,6 +234,8 @@ function dispatched(result: { outcomes: DispatchOutcome[]; hasRetryableFailure: 
     held: on("held").map(({ channel, provider }) => ({ channel: channel as NotificationProviderHealthChannel, provider })),
     staffHeld: [],
     waiting: on("waits").map(({ channel }) => channel),
+    staffWaiting: [],
+    until: latest(outcomes.map((outcome) => outcome.until)),
     sent: outcomes.some((outcome) => outcome.status !== "skipped"),
   };
 }
@@ -308,18 +324,19 @@ async function sendOne(
       return "not_sent";
     }
     answered = outcome;
-    const { failures, held, staffHeld, waiting } = outcome;
+    const { failures, held, staffHeld, waiting, staffWaiting } = outcome;
     if (failures.length > 0) {
       throw new Error(`Notification delivery failed for outbox ${claim.outboxId}: ${failures.join("; ")}`);
     }
     const blocks = [...held, ...staffHeld];
-    if (blocks.length + waiting.length > 0) {
+    if (blocks.length + waiting.length + staffWaiting.length > 0) {
       const buyer = [...held.map(({ channel }) => channel), ...waiting];
-      const channels = [...buyer, ...staffHeld.map(({ channel }) => channel)];
-      // It goes when the last of those before it is tried again; behind a blocked channel, when that one is.
+      const channels = [...buyer, ...staffHeld.map(({ channel }) => channel), ...staffWaiting];
+      // It goes when the last of those before it is tried again; behind a blocked channel, when that one is; else at the time a sender named.
       // One that waits for its order's payment is looked at again after as long as it has waited: a few times a day at most.
       const now = Math.floor(Date.now() / 1000);
-      const untils = earlier.length > 0 ? earlier.map(({ until }) => until) : [now + Math.max(PAYMENT_CHECK_SECONDS, now - claim.createdAt)];
+      const untils = earlier.length > 0 ? [...earlier.map(({ until }) => until), ...(outcome.until ? [outcome.until] : [])]
+        : [outcome.until ?? now + Math.max(PAYMENT_CHECK_SECONDS, now - claim.createdAt)];
       const until = blocks.length > 0 || untils.includes(null) ? null : Math.max(...untils as number[]);
       await holdNotificationOutbox(db, claim, channels, until);
       if (buyer.length > 0) stillOpen(buyer, until);
@@ -411,7 +428,7 @@ async function dispatchResolvedOrderNotification(
     waitsOn,
     // A payment link goes by the one channel staff chose.
     ...(claim.notificationType === "payment_request" && typeof claim.data.channel === "string" ? { channels: [claim.data.channel] } : {}),
-  }, messagingRuntime(db, env, ctx)));
+  }, messagingRuntime(db, env, ctx, claim.source)));
 }
 
 /** An issued gift card: the domain's content, to the card's delivery contact. */
@@ -441,7 +458,7 @@ async function dispatchGiftCardNotification(
     orderNumber: content.orderNumber,
     recipient: content.recipient,
     extraTemplateData: content.extraTemplateData,
-  }, messagingRuntime(db, env, ctx)));
+  }, messagingRuntime(db, env, ctx, claim.source)));
 }
 
 async function dispatchClaimedNotification(
@@ -465,7 +482,7 @@ async function dispatchClaimedNotification(
         outboxId: claim.outboxId,
         orderId: claim.subjectId,
         notificationType: type,
-      }, messagingRuntime(db, env, ctx)));
+      }, messagingRuntime(db, env, ctx, claim.source)));
     }
     if (!isOrderNotificationType(claim.notificationType)) {
       return { kind: "unsupported", reason: `unsupported_notification_type: ${claim.notificationType}` };
@@ -492,6 +509,7 @@ async function dispatchClaimedNotification(
       },
       notificationType: claim.notificationType,
       data: claim.data,
+      source: claim.source,
       waitsOn,
       waited: claim.held !== null,
     });
@@ -539,7 +557,7 @@ async function dispatchClaimedNotification(
       },
       withPayLink: async ({ orderId, words, channel, address, conversationId }) => {
         const { makeMessagePayLink, withPayLinkShown } = await import("../notification-content/message-pay-link");
-        const link = await makeMessagePayLink({ db, env, ctx }, orderId, { ...(channel === "whatsapp" ? { phone: address } : {}), conversationId });
+        const link = await makeMessagePayLink({ db, env, ctx }, orderId, { ...(channel === "whatsapp" ? { phone: address } : {}), conversationId }, claim.outboxId);
         return "url" in link ? {
           words: withPayLinkShown(words, link.url),
           left: async () => {

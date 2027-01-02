@@ -85,7 +85,7 @@ export async function sendPluginChat(context: PluginMessagingContext, input: Cha
   const reader = { ...(open && open.channel !== "whatsapp" ? {} : { phone: to }), conversationId: thread?.conversationId };
 
   const send = async (providerKey: string | undefined) => {
-    const link = await payLinkWriter(context, input.payLink, reader);
+    const link = await payLinkWriter(context, input.payLink, reader, providerKey);
     const shown = await payLinkWords();
     const file = (sent: { providerRef?: string | null; failure?: string }) => thread && fileSentChannelMessage(db, {
       conversationId: thread.conversationId, providerId: carrier.id, appId: context.pluginId, approverId: context.approverId, body: shown, ...sent,

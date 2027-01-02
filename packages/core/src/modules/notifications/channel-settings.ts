@@ -11,6 +11,7 @@ import { messagingTemplateSchema } from "@scalius/shared/plugins/providers";
 import { isReady } from "@scalius/shared/readiness";
 import {
     describeNotificationProviderBlock,
+    EMAIL_PAUSE,
     getNotificationProviderBlock,
     type NotificationProviderHealthChannel,
 } from "./notification-provider-health";
@@ -104,8 +105,7 @@ export async function updateNotificationChannels(
                     ?? "Configure a transactional email provider before enabling email order notifications.",
             );
         }
-        await assertNotificationProviderNotPaused(db, { channel: "email", provider: emailReadiness.provider });
-        await assertNotificationProviderNotPaused(db, { channel: "email", provider: "email" });
+        await assertNotificationProviderNotPaused(db, { channel: "email", provider: EMAIL_PAUSE.store });
     }
 
     const smsReadiness = await getSmsProviderReadiness(db, encryptionKey, options.appProviders);

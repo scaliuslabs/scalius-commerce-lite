@@ -101,7 +101,8 @@ import {
   getCustomerSessionTokenFromRequest,
 } from "./shared";
 import { afterResponse } from "../../background/after-response";
-import { sendAuthOtp } from "../../background/otp-sender";
+import { codeMessage, sendAuthOtp, sendAuthOtpLater } from "../../background/otp-sender";
+import { codeSentSchema } from "../../schemas/code-sent";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
@@ -454,6 +455,7 @@ const sendOrderLookupOtpRoute = createRoute({
         "application/json": {
           schema: successEnvelope(z.object({
             message: z.string(),
+            sent: codeSentSchema,
             destination: z.string().nullable().openapi({ description: "Null once the order had too many wrong contacts today: the answer then says the same whether the contact was right or not." }),
             channel: z.enum(CUSTOMER_AUTH_OTP_CHANNELS).nullable(),
             resendAfterSeconds: z.number().int(),
@@ -481,15 +483,16 @@ app.openapi(sendOrderLookupOtpRoute, async (c) => {
     appProviders: requestAppProviders(c),
   });
   const { otpDelivery, afterAnswer } = result;
-  if (otpDelivery) await sendAuthOtp(c, db, otpDelivery);
+  const answer = await sendAuthOtp(c, db, otpDelivery);
   if (afterAnswer) {
     await afterResponse(c, "Order code", async () => {
       const delivery = await afterAnswer();
-      if (delivery) await sendAuthOtp(c, db, delivery);
+      if (delivery) await sendAuthOtpLater(c, db, delivery);
     });
   }
   return ok(c, {
-    message: result.message,
+    message: afterAnswer ? result.message : codeMessage(answer, result.message),
+    ...answer,
     destination: result.destination,
     channel: result.channel,
     resendAfterSeconds: result.resendAfterSeconds,

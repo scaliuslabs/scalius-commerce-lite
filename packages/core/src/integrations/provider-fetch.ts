@@ -51,6 +51,18 @@ export class ProviderTimeoutError extends Error {
   }
 }
 
+/** Waits for one answer that is no `fetch` (a mail server's line, a binding's method) until its deadline; what comes later is dropped. */
+export async function withDeadline<T>(answer: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([answer, new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new ProviderTimeoutError(timeoutMs)), Math.max(0, timeoutMs));
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * What the platform calls itself to a provider. Workers' fetch sends no
  * User-Agent, and some refuse a request without one (Resend answers 403).

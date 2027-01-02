@@ -14,7 +14,7 @@ import {
     releaseHeldNotifications,
     type ClaimedNotificationOutbox,
 } from "./notification-outbox";
-import { listNotificationProviderBlocks, PROVIDER_TRIAL_AFTER_SECONDS } from "./notification-provider-health";
+import { blockOpensAt, EMAIL_PAUSE, listNotificationProviderBlocks } from "./notification-provider-health";
 import { skipUnsentNotificationDeliveries, type OrderNotificationDeliveryChannel } from "./order-notification-delivery-receipts";
 import { BOUGHT_GOODS_NOTIFICATION_TYPES, type OutboxNotificationType } from "./notification-types";
 import { inJsonArray } from "../../utils/in-json-array";
@@ -93,10 +93,11 @@ export async function sweepHeldNotifications(
 
     const goodsGivenUp = night ? null : await giveUpGoods(db, and(heldNotifications(), goods, lt(notificationOutbox.heldAt, goodsUntil))!, now);
     let released = await release(and(heldNotifications(), lt(notificationOutbox.heldAt, now - HELD_NOTIFICATION_MAX_DAYS * 86_400), not(goods)), limit);
-    const blocks = await listNotificationProviderBlocks(db);
+    // No marketing waits here: an app that sends it keeps it until then.
+    const blocks = (await listNotificationProviderBlocks(db)).filter((block) => block.channel !== "email" || block.provider !== EMAIL_PAUSE.marketing);
     for (const channel of ["email", "sms", "whatsapp", "push"]) {
         const standing = blocks.filter((block) => block.channel === channel);
-        if (standing.some((block) => block.blockedAt > now - PROVIDER_TRIAL_AFTER_SECONDS)) continue;
+        if (standing.some((block) => blockOpensAt(block) > now)) continue;
         const most = standing.length > 0 ? 1 : limit - released;
         if (most > 0) released += await release(and(heldFor(channel), allowed), most);
     }

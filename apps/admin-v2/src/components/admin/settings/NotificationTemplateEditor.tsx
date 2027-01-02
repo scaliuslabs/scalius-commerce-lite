@@ -50,7 +50,7 @@ import { notificationTemplateMessages, notificationsMessages } from "~/i18n/sett
 import { SettingsCard, SettingsCardLoading, SettingsField } from "./SettingsPage";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { Field } from "~/components/ui/field";
-import { SENDING_DIALOG } from "./sending-dialogs";
+import { sendingSetup } from "./sending-dialogs";
 import { problemsAt } from "~/components/admin/shared/SaveBar";
 
 // Its phone field brings the phone rules: loaded with its first opening.
@@ -131,7 +131,7 @@ function SmsCounter({ text }: { text: string }) {
 function SetUpToTest({ label, channel }: { label: string; channel: "email" | "sms" }) {
   return (
     <Button asChild variant="outline" size="sm">
-      <Link to="/admin/settings/notifications" search={{ part: "sending" }} hash={SENDING_DIALOG[channel]}>{label}</Link>
+      <Link {...sendingSetup(channel)}>{label}</Link>
     </Button>
   );
 }

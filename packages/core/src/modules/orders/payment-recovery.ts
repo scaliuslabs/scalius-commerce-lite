@@ -17,9 +17,12 @@ import {
   createAuthOtpDeliveryKey,
   deriveCustomerAuthOtpDeliveryCode,
   enforceOtpSendRateLimits,
+  beside,
   gateOtpStoreChannelSend,
+  holdsCode,
   maskOtpIdentifier,
   otpDeliveryOwner,
+  replacesCode,
   type OtpDelivery,
 } from "../customers";
 import { getUnpayableOrderReason } from "../payments";
@@ -123,7 +126,7 @@ export async function sendOrderPaymentRecoveryOtp(
     const challenge = await gateOtpStoreChannelSend(db, {
         channel,
         hashKey: input.encryptionKey,
-    }, () => persistOrderOtpChallenge(db, {
+    }, async ({ retryAfterSeconds }) => ({ ceilingFull: retryAfterSeconds > 0, ...await persistOrderOtpChallenge(db, {
         challengeKey,
         orderId,
         method,
@@ -137,7 +140,7 @@ export async function sendOrderPaymentRecoveryOtp(
         deliveryEncryptionKey,
         nowSeconds,
         resendCooldownSeconds: allowance.resendCooldownSeconds,
-    }));
+    }) }));
 
     return {
         queued: true,
@@ -152,6 +155,8 @@ export async function sendOrderPaymentRecoveryOtp(
             purpose: ORDER_PAYMENT_RECOVERY_PURPOSE,
             challengeKey: challenge.challengeKey,
             deliveryKey,
+            replaces: challenge.replaces,
+            ceilingFull: challenge.ceilingFull,
         }),
         challengeKey: challenge.challengeKey,
         deliveryKey,
@@ -205,7 +210,7 @@ export async function consumeLatestOrderOtpChallenge(
     // Without a challenge the same work runs against a key no challenge has.
     const challengeKey = challenge?.key ?? `${input.keyPrefix}none`;
     const codeHash = await hashRecoveryOtpCode(input.code, challengeKey, input.encryptionKey);
-    const right = sql`${orderPaymentRecoveryChallenges.codeHash} = ${codeHash}`;
+    const right = holdsCode(orderPaymentRecoveryChallenges, codeHash);
     const [checked] = await db.update(orderPaymentRecoveryChallenges)
         .set({
             status: sql`case when ${right} then 'consumed' when ${attempts} + 1 >= ${maxAttempts} then 'locked' else ${status} end`,
@@ -220,7 +225,7 @@ export async function consumeLatestOrderOtpChallenge(
             sql`${attempts} < ${maxAttempts}`,
         ))
         .returning({ codeHash: orderPaymentRecoveryChallenges.codeHash });
-    if (!challenge || checked?.codeHash !== codeHash) throw codeRefused();
+    if (!challenge || !checked?.codeHash.includes(codeHash)) throw codeRefused();
     return challenge.orderId;
 }
 
@@ -268,7 +273,7 @@ export async function persistOrderOtpChallenge(
         nowSeconds: number;
         resendCooldownSeconds?: number;
     },
-): Promise<{ challengeKey: string; identifierMasked: string; expiresAt: number; resendAvailableAt: number }> {
+): Promise<{ challengeKey: string; identifierMasked: string; expiresAt: number; resendAvailableAt: number; replaces: boolean }> {
     const challengeKey = input.challengeKey;
     const identifierHash = await hashRecoveryIdentifier(input.identifier, input.encryptionKey);
     const codeHash = await hashRecoveryOtpCode(input.code, challengeKey, input.encryptionKey);
@@ -319,14 +324,17 @@ export async function persistOrderOtpChallenge(
                 identifierMasked,
                 deliveryTargetEncrypted,
                 deliveryNameEncrypted,
-                codeHash,
                 status: "pending",
-                attempts: 0,
                 maxAttempts: CODE_MAX_ATTEMPTS,
                 resendAvailableAt,
-                expiresAt,
                 consumedAt: null,
                 updatedAt: input.nowSeconds,
+                // The code sent before stays good until this one went out.
+                ...beside(orderPaymentRecoveryChallenges, and(
+                    eq(orderPaymentRecoveryChallenges.status, "pending"),
+                    gt(orderPaymentRecoveryChallenges.expiresAt, input.nowSeconds),
+                    sql`${orderPaymentRecoveryChallenges.attempts} < ${orderPaymentRecoveryChallenges.maxAttempts}`,
+                )!, { codeHash, expiresAt, createdAt: input.nowSeconds }),
             },
             where: or(
                 lte(orderPaymentRecoveryChallenges.resendAvailableAt, input.nowSeconds),
@@ -336,6 +344,7 @@ export async function persistOrderOtpChallenge(
         })
         .returning({
             challengeKey: orderPaymentRecoveryChallenges.challengeKey,
+            replaces: replacesCode(orderPaymentRecoveryChallenges),
         });
 
     if (!rows[0]?.challengeKey) {
@@ -350,7 +359,7 @@ export async function persistOrderOtpChallenge(
         );
     }
 
-    return { challengeKey, identifierMasked, expiresAt, resendAvailableAt };
+    return { challengeKey, identifierMasked, expiresAt, resendAvailableAt, replaces: rows[0].replaces };
 }
 
 const RECOVERY_KEY_PREFIX = "order_payrec:";

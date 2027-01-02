@@ -13,6 +13,7 @@ import {
   deleteStaffPushDevice,
   listStaffPushDevices,
   parsePushSubscription,
+  pushAddress,
   savePushSubscription,
   sendStaffTestPush,
   webPushPublicKey,
@@ -68,7 +69,7 @@ app.openapi(createRoute({
   const [publicKey, sender, devices] = await Promise.all([
     webPushPublicKey(c.env),
     webPushSender(c.env),
-    listStaffPushDevices(c.get("db"), staffId(c)),
+    listStaffPushDevices(c.get("db"), staffId(c), pushAddress(c.env, "staff")),
   ]);
   return ok(c, {
     publicKey,
@@ -130,7 +131,7 @@ app.openapi(createRoute({
   request: { body: jsonBody(subscriptionBody) },
   responses: { 200: jsonResponse("Subscribed", successEnvelope(z.object({ id: z.string() }))) },
 }), async (c) => {
-  const saved = await savePushSubscription(c.get("db"), { audience: "staff", userId: staffId(c) }, parsePushSubscription(c.req.valid("json")));
+  const saved = await savePushSubscription(c.get("db"), { audience: "staff", userId: staffId(c) }, parsePushSubscription(c.req.valid("json")), { origin: c.req.header("origin"), env: c.env });
   return ok(c, saved);
 });
 

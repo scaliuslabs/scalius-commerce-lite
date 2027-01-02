@@ -21,6 +21,8 @@ import {
   normalizeSeoReturnPolicySettings,
   type SeoReturnPolicySettings,
 } from "@scalius/shared/seo-return-policy";
+import { isEmailAddress } from "@scalius/shared/text-scan";
+import { publicServerName } from "@scalius/shared/server-name";
 import { emiSettingsSchema, type EmiSettings } from "@scalius/shared/emi";
 import { DEFAULT_LISTING_SORT, STOREFRONT_DEFAULT_LISTING_SORTS, type StorefrontDefaultListingSort } from "@scalius/shared/listing-sorts";
 import { DEFAULT_NET_TERMS_SETTINGS, readNetTermsSettings, type NetTermsSettings } from "@scalius/shared/payment-terms";
@@ -600,25 +602,72 @@ export const catalogDocument = defineSettingsDocument<CatalogSettings>({
 // channel rules and templates documents).
 // ─────────────────────────────────────────
 
+/** The ports a merchant's own mail server may be reached on: TLS from the first byte, or after STARTTLS. */
+export const SMTP_PORTS = [587, 465] as const;
+
 export interface EmailSettings {
   /**
-   * "cloudflare", "resend" or an app provider's `<plugin id>:<provider id>`.
-   * Empty means "not explicitly chosen"; the provider is then inferred.
+   * Who sends the store's own email (codes, orders, staff): "cloudflare",
+   * "ses", "resend", "smtp" or an app provider's `<plugin id>:<provider id>`.
+   * Empty is the deployment's own sender (`env.EMAIL`), where it brings one;
+   * nothing of that sender is ever saved.
    */
   provider: string;
+  /** Who sends marketing, by the same ids; empty sends none. Cloudflare's terms allow no marketing. */
+  marketingProvider: string;
+  /** The address the store's own email goes out from. */
   sender: string;
+  /** The address of marketing; empty is `sender`. */
+  marketingSender: string;
+  /** Keys belong to a service, so one typed for either choice serves both. */
+  cloudflareAccountId: string;
+  cloudflareApiToken: string;
+  sesRegion: string;
+  sesAccessKeyId: string;
+  sesSecretAccessKey: string;
   resendApiKey: string;
+  /** The merchant's own mail server: a public name, one of `SMTP_PORTS`, and its sign-in. */
+  smtpHost: string;
+  smtpPort: (typeof SMTP_PORTS)[number];
+  smtpUser: string;
+  smtpPassword: string;
 }
+
+const appEmailProvider = z.string().max(160).refine(isQualifiedProviderId, "Name an app provider as <plugin id>:<provider id>.");
+const emailAddress = z.string().max(320).refine((value) => value.trim() === "" || isEmailAddress(value.trim()), "Enter an email address, like orders@yourshop.com.");
+
+/** What each setting looks like; the settings route holds a save to the same. The region and the account become part of an address. */
+export const EMAIL_SETTING_SHAPES = {
+  provider: z.union([z.enum(["", "cloudflare", "ses", "resend", "smtp"]), appEmailProvider]),
+  marketingProvider: z.union([z.enum(["", "ses", "resend", "smtp"]), appEmailProvider]),
+  sender: emailAddress,
+  marketingSender: emailAddress,
+  cloudflareAccountId: z.string().regex(/^(?:[0-9a-f]{32})?$/, "The account ID is 32 letters and digits."),
+  cloudflareApiToken: z.string().max(512),
+  sesRegion: z.string().regex(/^(?:[a-z]{2}(?:-[a-z]+){1,2}-\d{1,2})?$/, "A region looks like eu-central-1."),
+  sesAccessKeyId: z.string().regex(/^(?:[A-Z0-9]{16,128})?$/, "An access key ID is capital letters and digits, like AKIA…"),
+  sesSecretAccessKey: z.string().max(512),
+  resendApiKey: z.string().max(512),
+  smtpHost: z.string().max(253).refine((name) => name === "" || publicServerName(name) === name, "Enter the server's public name alone, like mail.example.com: no port, no https://, no IP address."),
+  smtpPort: z.literal(SMTP_PORTS),
+  smtpUser: z.string().max(320),
+  smtpPassword: z.string().max(512),
+} as const;
+
+/** The secrets of the email document; the dashboard gets only whether each is there. */
+export const EMAIL_SECRETS = { cloudflareApiToken: "Cloudflare API token", sesSecretAccessKey: "Amazon secret access key", resendApiKey: "Resend API key", smtpPassword: "Mail server password" } as const;
 
 export const emailDocument = defineSettingsDocument<EmailSettings>({
   key: "email",
-  schema: z.object({
-    provider: z.union([z.enum(["", "cloudflare", "resend"]), z.string().refine(isQualifiedProviderId)]),
-    sender: z.string().max(320),
-    resendApiKey: z.string().max(512),
-  }),
-  defaults: { provider: "", sender: "", resendApiKey: "" },
-  secretFields: { resendApiKey: "Resend API key" },
+  schema: z.object(EMAIL_SETTING_SHAPES),
+  defaults: {
+    provider: "", marketingProvider: "", sender: "", marketingSender: "",
+    cloudflareAccountId: "", cloudflareApiToken: "",
+    sesRegion: "", sesAccessKeyId: "", sesSecretAccessKey: "",
+    resendApiKey: "",
+    smtpHost: "", smtpPort: 587, smtpUser: "", smtpPassword: "",
+  },
+  secretFields: EMAIL_SECRETS,
 });
 
 export interface FirebaseSettings {
@@ -670,15 +719,18 @@ export const whatsappDocument = defineSettingsDocument<WhatsAppSettings>({
   secretFields: { accessToken: "WhatsApp Cloud API access token" },
 });
 
-/** The merchant's SMS gateway: an app provider id (`<plugin id>:<provider id>`). */
+/** The merchant's SMS gateways, each an app provider id (`<plugin id>:<provider id>`). */
 export interface SmsSettings {
+  /** Who sends the store's own SMS: codes, orders, replies. */
   activeProvider: string;
+  /** Who sends marketing; empty sends none. */
+  marketingProvider: string;
 }
 
 export const smsDocument = defineSettingsDocument<SmsSettings>({
   key: "sms",
-  schema: z.object({ activeProvider: z.string() }),
-  defaults: { activeProvider: "" },
+  schema: z.object({ activeProvider: z.string(), marketingProvider: z.string() }),
+  defaults: { activeProvider: "", marketingProvider: "" },
 });
 
 // ─────────────────────────────────────────

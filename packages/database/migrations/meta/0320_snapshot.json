@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "64401b29-f5a1-4e2f-990e-d80fb13b0990",
-  "prevId": "c78c7613-8f2f-4eed-ab06-cdb0d4610b5e",
+  "id": "25646997-e277-4f81-90e0-4d9e6989164b",
+  "prevId": "64401b29-f5a1-4e2f-990e-d80fb13b0990",
   "tables": {
     "account": {
       "name": "account",
@@ -36782,6 +36782,13 @@
         },
         "device_label": {
           "name": "device_label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "origin": {
+          "name": "origin",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

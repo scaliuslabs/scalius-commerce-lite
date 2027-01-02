@@ -63,6 +63,10 @@ export function featureProviders(app: Pick<AppDetail, "providers">, feature: App
   return app.providers.filter((provider) => ids.has(provider.id));
 }
 
+/** Chosen for marketing and nothing else: codes and order messages never went through it. */
+export const sendsMarketingOnly = (providers: readonly Pick<Provider, "use">[]) =>
+  providers.some((provider) => provider.use === "marketing") && !providers.some((provider) => provider.use === "chosen");
+
 /** A provider's own fields (one that uses the app's general settings has none of its own). */
 function ownKeys(provider: Provider): string[] {
   return provider.own ? provider.settings : [];
@@ -87,8 +91,8 @@ export function serviceSettingKeys(app: Pick<AppDetail, "features" | "providers"
 
 /**
  * How a running service is doing. "Ready" means it works: a payment method
- * checkout offers, the SMS service notifications send through, and, for a
- * provider with a connection test, one that passed with its current keys
+ * checkout offers, an SMS service the store sends through (marketing alone
+ * counts: `use`), and, for a provider with a connection test, one that passed with its current keys
  * ("Set up (not tested)" until then). Set up but not used says why: hidden in
  * Settings, Payments, a currency it cannot charge, or another SMS service.
  */

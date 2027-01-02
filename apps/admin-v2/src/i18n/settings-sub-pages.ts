@@ -11,7 +11,8 @@ export const settingsSubPageMessages = defineMessages({
     aiApps: "AI and apps",
     customerMessages: "Customer notifications",
     staffAlerts: "Staff notifications",
-    sending: "Sending",
+    emailSenders: "Email",
+    sending: "SMS and WhatsApp",
   },
   bn: {
     tracking: "ট্র্যাকিং ও অ্যাড",
@@ -19,7 +20,8 @@ export const settingsSubPageMessages = defineMessages({
     aiApps: "AI ও অ্যাপ",
     customerMessages: "কাস্টমার নোটিফিকেশন",
     staffAlerts: "স্টাফ নোটিফিকেশন",
-    sending: "পাঠানোর মাধ্যম",
+    emailSenders: "ইমেইল",
+    sending: "এসএমএস ও হোয়াটসঅ্যাপ",
   },
 });
 

@@ -33,6 +33,8 @@ export interface SignInCopy {
   codesUnavailable: string;
   phoneUnavailable: string;
   codeSentTo: (contact: string) => string;
+  /** The sender has not answered yet. */
+  codeOnItsWay: (contact: string) => string;
   code: string;
   enterCode: string;
   otherEmail: string;
@@ -67,6 +69,7 @@ export const SIGN_IN_EN: SignInCopy = {
   codesUnavailable: "Sign-in codes aren't available right now. Contact the store.",
   phoneUnavailable: "Phone sign-in isn't available yet. Use your email.",
   codeSentTo: (contact) => `Enter the 6-digit code we sent to ${contact}.`,
+  codeOnItsWay: (contact) => `A 6-digit code is on its way to ${contact}. Enter it here once it arrives.`,
   code: "Code",
   enterCode: "Enter the 6-digit code.",
   otherEmail: "Use a different email",
@@ -119,6 +122,7 @@ export const SIGN_IN_BN: SignInCopy = {
   codesUnavailable: "সাইন-ইন কোড এখন পাঠানো যাচ্ছে না। স্টোরের সাথে যোগাযোগ করুন।",
   phoneUnavailable: "ফোন দিয়ে সাইন ইন এখনো চালু হয়নি। আপনার ইমেইল ব্যবহার করুন।",
   codeSentTo: (contact) => `${contact}-এ পাঠানো ৬ সংখ্যার কোডটি লিখুন।`,
+  codeOnItsWay: (contact) => `${contact}-এ ৬ সংখ্যার একটি কোড যাচ্ছে। পৌঁছালে এখানে লিখুন।`,
   code: "কোড",
   enterCode: "৬ সংখ্যার কোডটি লিখুন।",
   otherEmail: "অন্য ইমেইল ব্যবহার করুন",

@@ -13,10 +13,10 @@ const COMMAND_NAME = /^(?:create|update|delete|archive|unarchive|restore|cancel|
 /**
  * Callees that change nothing a gate guards, or that many unrelated
  * operations call beside their own command (a timeline line, a notification,
- * response headers, a factory of app functions): sharing one never makes two
+ * response headers, a factory of app functions, why a send failed): sharing one never makes two
  * operations aliases.
  */
-const NOT_A_COMMAND = /Notification|(?:Headers|Functions)$|^(?:recordOrderEvent|recordAppCreatedResources|createAuth|setOrderFulfillmentLocation)$/u;
+const NOT_A_COMMAND = /Notification|(?:Headers|Functions)$|^(?:recordOrderEvent|recordAppCreatedResources|createAuth|sendFailureOf|setOrderFulfillmentLocation)$/u;
 
 export interface HandlerCommands {
   operationId: string;

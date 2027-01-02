@@ -27,6 +27,11 @@ export const pushSubscriptions = sqliteTable("push_subscriptions", {
     auth: text("auth").notNull(),
     /** A short device label (browser and platform), for the staff member's own list. */
     deviceLabel: text("device_label"),
+    /**
+     * The address of the store (or the dashboard) it was turned on at, when that was the one in use. A browser keeps a
+     * subscription at the address it was made at for good, so once the address in use is another one it is sent nothing.
+     */
+    origin: text("origin"),
     failureCount: integer("failure_count").notNull().default(0),
     lastSuccessAt: integer("last_success_at"),
     createdAt: integer("created_at").notNull().default(UNIX_NOW),

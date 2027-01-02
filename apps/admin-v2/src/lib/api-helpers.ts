@@ -19,6 +19,8 @@ import { MerchantError } from "./merchant-error";
  * already worded for the merchant.
  */
 export function getServerFnError(error: unknown, fallback?: string): string {
+  // Before the refusal it may carry as its cause: the page has worded that one already.
+  if (error instanceof MerchantError && error.message) return error.message;
   const kind = classifyAdminError(error);
   if (kind === "server") return translate(saveBarMessages, "serverError");
   const api = readAdminApiError(error);
@@ -38,7 +40,6 @@ export function getServerFnError(error: unknown, fallback?: string): string {
     return fallback ?? translate(apiRefusalMessages, "refused");
   }
   if (kind === "network") return translate(saveBarMessages, "offline");
-  if (error instanceof MerchantError && error.message) return error.message;
   return fallback ?? translate(saveBarMessages, "serverError");
 }
 

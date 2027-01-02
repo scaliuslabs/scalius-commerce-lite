@@ -32,9 +32,12 @@ export const CODE_REFUSED_REASON = "code_refused";
 /** Wrong tries a code takes before only a new one works (a new one can then be sent at once). */
 export const CODE_MAX_ATTEMPTS = 5;
 
+/** No sender took the new code (`code_not_sent`), and the one before it still works. */
+export const LAST_CODE_WORKS_REASON = "last_code_works";
+
 /** The refusal leaves the code already sent usable. */
 export function isCodeStillValidRefusal(reason: unknown): boolean {
-  return reason === CODE_RECENTLY_SENT_REASON || reason === CODE_LIMIT_REACHED_REASON;
+  return reason === CODE_RECENTLY_SENT_REASON || reason === CODE_LIMIT_REACHED_REASON || reason === LAST_CODE_WORKS_REASON;
 }
 export const EMAIL_COLLECTION_MODES = ["required", "optional", "hidden"] as const;
 export const WHATSAPP_COLLECTION_MODES = ["off", "same_as_phone", "separate"] as const;

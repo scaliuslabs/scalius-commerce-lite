@@ -1,6 +1,7 @@
 // Before a service faces buyers (or carries the store's own mail and events),
-// its keys are tried once against the service itself. Every built-in service
-// is asked here; an app's answers through its `testConnection`
+// its keys are tried once against the service itself. The built-in services are
+// asked here, but for the email senders, which bring their own question
+// (email/senders.ts); an app's answers through its `testConnection`
 // (apps/api plugins/provider-connection.ts); Stripe through `checkStripeKeys`.
 //
 // The two Meta checks and TikTok's call the very endpoint the store will send
@@ -74,14 +75,6 @@ async function ask(url: string, init: ProviderRequestInit): Promise<Answer | nul
 
 function refused(words: unknown, status: number, key: string): ServiceCheck {
   return { ok: false, reason: safeProviderText(typeof words === "string" ? words : undefined, [key]) ?? `HTTP ${status}` };
-}
-
-/** A key Resend knows, one that may only send included. */
-export async function checkResendKey(apiKey: string): Promise<ServiceCheck> {
-  const answer = await ask("https://api.resend.com/domains?limit=1", { headers: { Authorization: `Bearer ${apiKey}` } });
-  if (!answer) return SILENT;
-  const ok = (answer.status >= 200 && answer.status < 300) || answer.body?.name === "restricted_api_key";
-  return ok ? ACCEPTED : refused(answer.body?.message, answer.status, apiKey);
 }
 
 const jsonPost = (headers: Record<string, string>, body: unknown): ProviderRequestInit => ({

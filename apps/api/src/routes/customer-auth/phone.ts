@@ -20,7 +20,8 @@ import { getCredentialEncryptionKey, getCustomerSessionHashKey } from "../../uti
 import { requestAppProviders } from "../../plugins/providers/app-providers";
 import { getTrustedClientIp } from "../../utils/client-ip";
 import { requireCustomerSession } from "./shared";
-import { sendAuthOtp } from "../../background/otp-sender";
+import { codeMessage, sendAuthOtp, sendAuthOtpLater } from "../../background/otp-sender";
+import { codeSentSchema } from "../../schemas/code-sent";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
@@ -52,6 +53,7 @@ const sendAccountPhoneCodeRoute = createRoute({
   responses: {
     200: jsonResponse("Code sent", successEnvelope(z.object({
       message: z.string(),
+      sent: codeSentSchema,
       resendAfterSeconds: z.number().int(),
       confirmWith: z.enum(["phone", "email"]).openapi({ description: "Where the confirming code went: the account's proven email, else its proven phone. Send that code back as `currentCode`." }),
     }))),
@@ -75,8 +77,8 @@ app.openapi(sendAccountPhoneCodeRoute, async (c) => {
     credentialEncryptionKey: getCredentialEncryptionKey(env),
     appProviders: requestAppProviders(c),
   });
-  for (const delivery of result.otpDeliveries) await sendAuthOtp(c, c.get("db"), delivery);
-  return ok(c, { message: result.message, resendAfterSeconds: result.resendAfterSeconds, confirmWith: result.confirmWith });
+  const answer = await sendAuthOtp(c, c.get("db"), ...result.otpDeliveries);
+  return ok(c, { message: codeMessage(answer, result.message), ...answer, resendAfterSeconds: result.resendAfterSeconds, confirmWith: result.confirmWith });
 });
 
 const verifyAccountPhoneCodeRoute = createRoute({
@@ -121,7 +123,7 @@ app.openapi(verifyAccountPhoneCodeRoute, async (c) => {
   // Every session of the account ended, this one too: the new one replaces its cookie.
   const { sameSite, domainAttr } = getCookieConfig(c.env.STOREFRONT_URL as string | undefined, c.env.CUSTOMER_AUTH_COOKIE_DOMAIN as string | undefined);
   c.header("Set-Cookie", buildSetCookieHeader(proof.session.token, SESSION_TTL_SECONDS, domainAttr, sameSite), { append: true });
-  for (const notice of proof.notices) await sendAuthOtp(c, db, notice);
+  for (const notice of proof.notices) await sendAuthOtpLater(c, db, notice);
   const { movedOrders } = proof;
   const added = movedOrders === 0 ? "" : movedOrders === 1 ? " 1 order was added to your account." : ` ${movedOrders} orders were added to your account.`;
   return ok(c, { movedOrders, message: `Your phone number is verified. You were signed out on other devices.${added}` });

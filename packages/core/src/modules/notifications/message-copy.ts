@@ -105,7 +105,13 @@ export interface MessageCopy {
     keyUnreadable: (channel: string) => string;
     /** Nobody was asked: the channel was never set up. */
     notSetUp: (channel: string) => string;
+    /** The sender takes no more until its limit opens again. */
+    limitReached: (channel: string) => string;
+    /** The same of marketing email alone, which stops no other message. */
+    marketing: { title: string; body: string; notChosen: string };
   };
+  /** The email somebody of the store sends to see that its sender works. */
+  testEmail: { subject: (store: string | null) => string; body: string };
   /** Staff push when Meta refuses the WhatsApp template of sign-in codes. */
   codeTemplateRefused: { title: string; body: string };
   /** Staff push when download links or gift cards waited 30 days for a channel and were given up. `orders` lists the first ones ("" for none), `more` counts the rest. */
@@ -271,6 +277,16 @@ const EN: MessageCopy = {
     body: (channel) => `The ${channel} provider refused your store's settings. Customer messages are waiting and go out once it works again. Check it in Settings → Notifications.`,
     keyUnreadable: (channel) => `The saved ${channel} key can no longer be opened. Customer messages are waiting and go out once you save the key again. Start in Settings → Notifications.`,
     notSetUp: (channel) => `${channel} isn't set up yet. Messages are waiting and go out once it is. Set it up in Settings → Notifications.`,
+    limitReached: (channel) => `The ${channel} provider takes no more messages for now: its limit is used up. Customer messages are waiting and go out when it opens again. To send them sooner, choose another one in Settings → Notifications.`,
+    marketing: {
+      title: "Marketing emails are not going out",
+      body: "The service for your marketing emails did not take them. Order messages and sign-in codes go out as before. Check it in Settings → Notifications.",
+      notChosen: "No service is chosen for them yet. Order messages and sign-in codes go out as before. Choose one in Settings → Notifications.",
+    },
+  },
+  testEmail: {
+    subject: (store) => `Test email from ${store ?? "your store"}`,
+    body: "This email came from your store. If you can read it, sending works.",
   },
   codeTemplateRefused: {
     title: "WhatsApp sign-in codes are not going out",
@@ -442,6 +458,16 @@ const BN: MessageCopy = {
     body: (channel) => `${channel} সেবাদাতা আপনার স্টোরের সেটিংস গ্রহণ করেনি। কাস্টমারদের মেসেজ অপেক্ষায় আছে, আবার ঠিক হলে চলে যাবে। সেটিংস → নোটিফিকেশন থেকে দেখে নিন।`,
     keyUnreadable: (channel) => `সেভ করা ${channel} কী আর খোলা যাচ্ছে না। কাস্টমারদের মেসেজ অপেক্ষায় আছে, কী আবার সেভ করলে চলে যাবে। সেটিংস → নোটিফিকেশন থেকে শুরু করুন।`,
     notSetUp: (channel) => `${channel} এখনো সেট আপ করা হয়নি। মেসেজগুলো অপেক্ষায় আছে, সেট আপ করলেই চলে যাবে। সেটিংস → নোটিফিকেশন থেকে সেট আপ করুন।`,
+    limitReached: (channel) => `${channel} সেবাদাতার সীমা শেষ, তাই আপাতত আর মেসেজ নিচ্ছে না। কাস্টমারদের মেসেজ অপেক্ষায় আছে, সীমা আবার খুললে চলে যাবে। আগে পাঠাতে চাইলে সেটিংস → নোটিফিকেশন থেকে অন্য সেবা বাছুন।`,
+    marketing: {
+      title: "মার্কেটিং ইমেইল যাচ্ছে না",
+      body: "মার্কেটিং ইমেইলের সেবাটি মেসেজগুলো নেয়নি। অর্ডারের মেসেজ আর সাইন-ইন কোড আগের মতোই যাচ্ছে। সেটিংস → নোটিফিকেশন থেকে দেখে নিন।",
+      notChosen: "এগুলোর জন্য এখনো কোনো সেবা বাছা হয়নি। অর্ডারের মেসেজ আর সাইন-ইন কোড আগের মতোই যাচ্ছে। সেটিংস → নোটিফিকেশন থেকে একটি সেবা বেছে নিন।",
+    },
+  },
+  testEmail: {
+    subject: (store) => `${store ?? "আপনার স্টোর"} থেকে পরীক্ষামূলক ইমেইল`,
+    body: "এই ইমেইলটি আপনার স্টোর থেকে এসেছে। এটি পড়তে পারলে বুঝবেন, পাঠানো ঠিকমতো কাজ করছে।",
   },
   codeTemplateRefused: {
     title: "হোয়াটসঅ্যাপে সাইন-ইন কোড যাচ্ছে না",

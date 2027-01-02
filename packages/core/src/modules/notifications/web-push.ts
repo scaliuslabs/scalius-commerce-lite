@@ -7,9 +7,9 @@
 // subscription: it is deleted. Endpoints, keys and payloads are never logged.
 
 import { trimTrailingCharacter } from "@scalius/shared/text-scan";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
-import { pushSubscriptions } from "@scalius/database/schema";
+import { pushSubscriptions, type PushAudience } from "@scalius/database/schema";
 import { staffPermissionSql, type StaffPermissionRequirement } from "@scalius/core/auth/rbac/helpers";
 import { ValidationError } from "@scalius/core/errors";
 import { readMasterSecret } from "@scalius/shared/runtime-secrets";
@@ -81,6 +81,29 @@ export function parsePushSubscription(value: unknown): PushSubscriptionInput {
   return { endpoint, keys: { p256dh, auth }, deviceLabel: label || null };
 }
 
+type AddressEnv = { BETTER_AUTH_URL?: unknown; STOREFRONT_URL?: unknown };
+
+/** Where browsers of this audience turn notifications on: the dashboard's origin for staff, the store's for buyers. */
+export function pushAddress(env: AddressEnv, audience: PushAudience): string | null {
+  const value = audience === "staff" ? env.BETTER_AUTH_URL : env.STOREFRONT_URL;
+  try {
+    return typeof value === "string" ? new URL(value.trim()).origin : null;
+  } catch {
+    return null;
+  }
+}
+
+type PushAddresses = Record<PushAudience, string | null>;
+export const pushAddresses = (env: AddressEnv): PushAddresses => ({ staff: pushAddress(env, "staff"), customer: pushAddress(env, "customer") });
+
+/**
+ * Only browsers that turned notifications on at the address in use. What a
+ * store sends to one of an address it left behind shows that old address and
+ * none of the message: nobody is signed in there any more. One that was turned
+ * on at any other name of the store (`savePushSubscription`) is always sent to.
+ */
+const turnedOnAt = (address: string | null) => (address ? or(isNull(pushSubscriptions.origin), eq(pushSubscriptions.origin, address)) : undefined);
+
 function ownerCondition(owner: PushOwner) {
   return owner.audience === "staff"
     ? and(eq(pushSubscriptions.audience, "staff"), eq(pushSubscriptions.userId, owner.userId))
@@ -97,9 +120,12 @@ function newId(): string {
  * same browser subscribing again (or for another person, on a shared
  * computer) moves the row to this owner with fresh keys. Above
  * PUSH_SUBSCRIPTIONS_PER_OWNER the owner's oldest subscriptions go.
+ * `page`: the origin of the page that asks, kept when it is the address in use.
  */
-export async function savePushSubscription(db: Database, owner: PushOwner, input: PushSubscriptionInput): Promise<{ id: string }> {
+export async function savePushSubscription(db: Database, owner: PushOwner, input: PushSubscriptionInput, page?: { origin: string | undefined; env: AddressEnv }): Promise<{ id: string }> {
   const id = newId();
+  const address = page ? pushAddress(page.env, owner.audience) : null;
+  const origin = address !== null && page?.origin === address ? address : null;
   const ownerColumns = owner.audience === "staff"
     ? { audience: "staff" as const, userId: owner.userId, customerId: null }
     : { audience: "customer" as const, customerId: owner.customerId, userId: null };
@@ -110,6 +136,7 @@ export async function savePushSubscription(db: Database, owner: PushOwner, input
     p256dh: input.keys.p256dh,
     auth: input.keys.auth,
     deviceLabel: input.deviceLabel ?? null,
+    origin,
   }).onConflictDoUpdate({
     target: pushSubscriptions.endpoint,
     set: {
@@ -117,6 +144,7 @@ export async function savePushSubscription(db: Database, owner: PushOwner, input
       p256dh: input.keys.p256dh,
       auth: input.keys.auth,
       deviceLabel: input.deviceLabel ?? null,
+      origin,
       failureCount: 0,
       updatedAt: sql`unixepoch()`,
     },
@@ -140,15 +168,15 @@ export async function deletePushSubscription(db: Database, owner: PushOwner, end
   return removed.length > 0;
 }
 
-/** Whether the owner has subscribed this browser. */
-export async function hasPushSubscription(db: Database, owner: PushOwner, endpoint: string): Promise<boolean> {
+/** Whether the owner has subscribed this browser, and it is still sent to at `address` (the one in use). */
+export async function hasPushSubscription(db: Database, owner: PushOwner, endpoint: string, address: string | null = null): Promise<boolean> {
   const rows = await db.select({ id: pushSubscriptions.id }).from(pushSubscriptions)
-    .where(and(ownerCondition(owner), eq(pushSubscriptions.endpoint, endpoint))).limit(1);
+    .where(and(ownerCondition(owner), eq(pushSubscriptions.endpoint, endpoint), turnedOnAt(address))).limit(1);
   return rows.length > 0;
 }
 
-/** A staff member's subscribed browsers, newest first. */
-export async function listStaffPushDevices(db: Database, userId: string): Promise<PushDevice[]> {
+/** A staff member's browsers that are sent to at `address` (the dashboard's in use), newest first. */
+export async function listStaffPushDevices(db: Database, userId: string, address: string | null = null): Promise<PushDevice[]> {
   const rows = await db.select({
     id: pushSubscriptions.id,
     deviceLabel: pushSubscriptions.deviceLabel,
@@ -156,7 +184,7 @@ export async function listStaffPushDevices(db: Database, userId: string): Promis
     createdAt: pushSubscriptions.createdAt,
     failureCount: pushSubscriptions.failureCount,
   }).from(pushSubscriptions)
-    .where(ownerCondition({ audience: "staff", userId }))
+    .where(and(ownerCondition({ audience: "staff", userId }), turnedOnAt(address)))
     .orderBy(sql`${pushSubscriptions.updatedAt} DESC`, asc(pushSubscriptions.id));
   return rows.map((row) => ({
     id: row.id,
@@ -187,7 +215,7 @@ export async function sendStaffTestPush(
     userId: pushSubscriptions.userId,
     customerId: pushSubscriptions.customerId,
   }).from(pushSubscriptions)
-    .where(and(ownerCondition({ audience: "staff", userId }), eq(pushSubscriptions.id, deviceId)))
+    .where(and(ownerCondition({ audience: "staff", userId }), eq(pushSubscriptions.id, deviceId), turnedOnAt(sender.addresses.staff)))
     .limit(1);
   if (!subscription) return null;
   // One tag: a second test replaces the first on the device instead of piling up.
@@ -214,8 +242,9 @@ export type PushTarget =
   }
   | { audience: "customer"; customerIds: readonly string[] };
 
-/** The subscriptions a send goes to (at most PUSH_SUBSCRIPTIONS_PER_OWNER per owner). */
-export async function readPushSubscriptions(db: Database, target: PushTarget): Promise<StoredPushSubscription[]> {
+/** The subscriptions a send goes to (at most PUSH_SUBSCRIPTIONS_PER_OWNER per owner), at the addresses in use. */
+export async function readPushSubscriptions(db: Database, addresses: PushAddresses, target: PushTarget): Promise<StoredPushSubscription[]> {
+  const inUse = turnedOnAt(addresses[target.audience]);
   const columns = {
     id: pushSubscriptions.id,
     endpoint: pushSubscriptions.endpoint,
@@ -231,15 +260,15 @@ export async function readPushSubscriptions(db: Database, target: PushTarget): P
     ? sql`${pushSubscriptions.userId} IN (SELECT user_id FROM staff_alert_inbox WHERE alert_id = ${target.staffAlertId})`
     : undefined;
   if (target.audience === "staff" && target.userIds === undefined) {
-    return db.select(columns).from(pushSubscriptions).where(and(eq(pushSubscriptions.audience, "staff"), activeStaffOwner, recordedRecipient)).orderBy(asc(pushSubscriptions.id));
+    return db.select(columns).from(pushSubscriptions).where(and(eq(pushSubscriptions.audience, "staff"), activeStaffOwner, recordedRecipient, inUse)).orderBy(asc(pushSubscriptions.id));
   }
   const owners = [...new Set(target.audience === "staff" ? target.userIds! : target.customerIds)];
   const found: StoredPushSubscription[] = [];
   for (let start = 0; start < owners.length; start += OWNER_CHUNK) {
     const chunk = owners.slice(start, start + OWNER_CHUNK);
     found.push(...await db.select(columns).from(pushSubscriptions).where(target.audience === "staff"
-      ? and(eq(pushSubscriptions.audience, "staff"), activeStaffOwner, recordedRecipient, inArray(pushSubscriptions.userId, chunk))
-      : and(eq(pushSubscriptions.audience, "customer"), inArray(pushSubscriptions.customerId, chunk))));
+      ? and(eq(pushSubscriptions.audience, "staff"), activeStaffOwner, recordedRecipient, inUse, inArray(pushSubscriptions.userId, chunk))
+      : and(eq(pushSubscriptions.audience, "customer"), inUse, inArray(pushSubscriptions.customerId, chunk))));
   }
   return found;
 }
@@ -248,6 +277,7 @@ export async function readPushSubscriptions(db: Database, target: PushTarget): P
 export interface WebPushSender {
   vapid: VapidKeys;
   subject: string;
+  addresses: PushAddresses;
   fetch?: typeof fetch;
 }
 
@@ -265,19 +295,10 @@ export async function webPushPublicKey(env: { SCALIUS_SECRET?: unknown }): Promi
 export async function webPushSender(env: { SCALIUS_SECRET?: unknown; BETTER_AUTH_URL?: unknown; STOREFRONT_URL?: unknown }): Promise<WebPushSender | null> {
   const master = readMasterSecret(env as { SCALIUS_SECRET?: string });
   if (!master) return null;
-  const subject = [env.BETTER_AUTH_URL, env.STOREFRONT_URL]
-    .map((value) => (typeof value === "string" ? value.trim() : ""))
-    .map((value) => {
-      try {
-        const url = new URL(value);
-        return url.protocol === "https:" ? url.origin : "";
-      } catch {
-        return "";
-      }
-    })
-    .find(Boolean);
+  const addresses = pushAddresses(env);
+  const subject = [addresses.staff, addresses.customer].find((address) => address?.startsWith("https://"));
   if (!subject) return null;
-  return { vapid: await deriveVapidKeys(master), subject };
+  return { vapid: await deriveVapidKeys(master), subject, addresses };
 }
 
 /** The message the service workers show (`title`, `body`, `url`, `tag`). */
@@ -382,7 +403,7 @@ export async function sendWebPushNotification(
   target: PushTarget,
   notification: PushNotification,
 ): Promise<WebPushSendResult> {
-  const subscriptions = await readPushSubscriptions(db, target);
+  const subscriptions = await readPushSubscriptions(db, sender.addresses, target);
   const result: WebPushSendResult = { subscriptions: subscriptions.length, sent: 0, removed: 0, failed: 0 };
   const payload = webPushPayload(notification);
   for (let start = 0; start < subscriptions.length; start += 4) {

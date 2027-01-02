@@ -10579,9 +10579,9 @@ export type AppDetail = AppSummary & {
         required: Array<string>;
         connection: AppProviderConnection;
         /**
-         * Whether the store uses it: a payment method checkout lists (offered), one hidden in Settings, Payments (hidden) or one that cannot charge the store currency (currency); the SMS, e-mail or WhatsApp sender the store chose (chosen), one that brings buyers' chats into the inbox and carries the replies while another sends the store's own messages (chats), or one it does not send through (not_chosen). Null for other kinds.
+         * Whether the store uses it: a payment method checkout lists (offered), one hidden in Settings, Payments (hidden) or one that cannot charge the store currency (currency); the SMS, e-mail or WhatsApp sender the store chose (chosen), one that sends only the store's marketing (marketing), one that brings buyers' chats into the inbox and carries the replies while another sends the store's own messages (chats), or one it does not send through (not_chosen). Null for other kinds.
          */
-        use: 'offered' | 'hidden' | 'currency' | 'chosen' | 'chats' | 'not_chosen' | null;
+        use: 'offered' | 'hidden' | 'currency' | 'chosen' | 'marketing' | 'chats' | 'not_chosen' | null;
     }>;
     routes: {
         admin: Array<{
@@ -18152,6 +18152,10 @@ export type PostApiV1CustomerAuthSendOtpResponses = {
         success: true;
         data: {
             message: string;
+            /**
+             * A sender took the code. False: it is still on its way, or nobody can tell. One that surely did not go is a 503 `code_not_sent`.
+             */
+            sent: boolean;
             resendAfterSeconds: number;
         };
     };
@@ -18788,6 +18792,10 @@ export type PostApiV1CustomerAuthPhoneSendCodeResponses = {
         success: true;
         data: {
             message: string;
+            /**
+             * A sender took the code. False: it is still on its way, or nobody can tell. One that surely did not go is a 503 `code_not_sent`.
+             */
+            sent: boolean;
             resendAfterSeconds: number;
             /**
              * Where the confirming code went: the account's proven email, else its proven phone. Send that code back as `currentCode`.
@@ -28463,6 +28471,10 @@ export type PostApiV1OrdersLookupSendOtpResponses = {
         success: true;
         data: {
             message: string;
+            /**
+             * A sender took the code. False: it is still on its way, or nobody can tell. One that surely did not go is a 503 `code_not_sent`.
+             */
+            sent: boolean;
             /**
              * Null once the order had too many wrong contacts today: the answer then says the same whether the contact was right or not.
              */
@@ -66438,6 +66450,10 @@ export type GetApiV1AdminDashboardSetupGuideResponses = {
              */
             waitingScripts: number;
             /**
+             * The store's own email (`store`) or its marketing is refused by the service that sends it, so its messages wait (Settings → Notifications → Email).
+             */
+            emailStopped: 'store' | 'marketing' | null;
+            /**
              * Email cannot be sent yet (Settings → Notifications) and somebody waits for it: a customer's order messages (`customers`), else only the staff who are to get new orders by email (`staff`). They go out once email works.
              */
             emailWaitedForBy: 'customers' | 'staff' | null;
@@ -72734,149 +72750,6 @@ export type GetApiV1AdminSettingsSecurityImageHostsResponses = {
 
 export type GetApiV1AdminSettingsSecurityImageHostsResponse = GetApiV1AdminSettingsSecurityImageHostsResponses[keyof GetApiV1AdminSettingsSecurityImageHostsResponses];
 
-export type GetApiV1AdminSettingsEmailData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/settings/email';
-};
-
-export type GetApiV1AdminSettingsEmailErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminSettingsEmailError = GetApiV1AdminSettingsEmailErrors[keyof GetApiV1AdminSettingsEmailErrors];
-
-export type GetApiV1AdminSettingsEmailResponses = {
-    /**
-     * Email settings
-     */
-    200: {
-        success: true;
-        data: {
-            provider: 'cloudflare' | 'resend' | string;
-            apiKey: string;
-            sender: string;
-            senderConfigured: boolean;
-            cloudflareBindingConfigured: boolean;
-            resendConfigured: boolean;
-            readiness: {
-                status: 'ready' | 'incomplete' | 'error';
-                issues: Array<{
-                    code: string;
-                    message: string;
-                    fix?: string;
-                }>;
-            };
-            revision: number;
-        };
-    };
-};
-
-export type GetApiV1AdminSettingsEmailResponse = GetApiV1AdminSettingsEmailResponses[keyof GetApiV1AdminSettingsEmailResponses];
-
-export type PostApiV1AdminSettingsEmailData = {
-    body: {
-        expectedRevision: number;
-        provider?: 'cloudflare' | 'resend' | string;
-        apiKey?: string;
-        sender?: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/settings/email';
-};
-
-export type PostApiV1AdminSettingsEmailErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-    /**
-     * Service unavailable
-     */
-    503: ErrorResponse;
-};
-
-export type PostApiV1AdminSettingsEmailError = PostApiV1AdminSettingsEmailErrors[keyof PostApiV1AdminSettingsEmailErrors];
-
-export type PostApiV1AdminSettingsEmailResponses = {
-    /**
-     * Email settings saved
-     */
-    200: {
-        success: true;
-        data: {
-            message: string;
-            revision: number;
-            /**
-             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
-             */
-            notOn?: string;
-        };
-    };
-};
-
-export type PostApiV1AdminSettingsEmailResponse = PostApiV1AdminSettingsEmailResponses[keyof PostApiV1AdminSettingsEmailResponses];
-
 export type GetApiV1AdminSettingsFirebaseData = {
     body?: never;
     path?: never;
@@ -77352,6 +77225,334 @@ export type PutApiV1AdminSettingsNotificationChannelsAdminChannelsResponses = {
 
 export type PutApiV1AdminSettingsNotificationChannelsAdminChannelsResponse = PutApiV1AdminSettingsNotificationChannelsAdminChannelsResponses[keyof PutApiV1AdminSettingsNotificationChannelsAdminChannelsResponses];
 
+export type GetApiV1AdminSettingsEmailData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/email';
+};
+
+export type GetApiV1AdminSettingsEmailErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminSettingsEmailError = GetApiV1AdminSettingsEmailErrors[keyof GetApiV1AdminSettingsEmailErrors];
+
+export type GetApiV1AdminSettingsEmailResponses = {
+    /**
+     * Email settings
+     */
+    200: {
+        success: true;
+        data: {
+            /**
+             * Who sends the store's own email (codes, orders, staff): a built-in service, an installed app's (`<plugin id>:<provider id>`), or "" for the sender that comes with the store.
+             */
+            provider: '' | 'cloudflare' | 'ses' | 'resend' | 'smtp' | string;
+            /**
+             * Who sends marketing; "" sends none. Never Cloudflare, whose terms allow no marketing.
+             */
+            marketingProvider: '' | 'ses' | 'resend' | 'smtp' | string;
+            /**
+             * The address the store's own email comes from.
+             */
+            sender: string;
+            /**
+             * The address of marketing; "" is `sender`.
+             */
+            marketingSender: string;
+            cloudflareAccountId: string;
+            cloudflareApiToken: string;
+            sesRegion: string;
+            sesAccessKeyId: string;
+            sesSecretAccessKey: string;
+            resendApiKey: string;
+            smtpHost: string;
+            /**
+             * 465 (TLS from the start) or 587 (STARTTLS).
+             */
+            smtpPort: 587;
+            smtpUser: string;
+            smtpPassword: string;
+            /**
+             * The sender that comes with the store, which an empty `provider` uses; null without one.
+             */
+            included: {
+                /**
+                 * The address it always writes from; null when it writes from `sender`.
+                 */
+                from: string | null;
+            } | null;
+            /**
+             * Where answers go: the contact email of the store's details.
+             */
+            replyTo: string | null;
+            rows: {
+                store: {
+                    /**
+                     * `off`: nobody is chosen; `incomplete`: a key or the address is missing; `problem`: it refused, and its messages wait; `untested`: no test was taken since the last change; `ready`.
+                     */
+                    state: 'off' | 'incomplete' | 'problem' | 'untested' | 'ready';
+                    /**
+                     * The address it writes from.
+                     */
+                    from: string;
+                    problem: 'key' | 'rights' | 'sender' | 'account' | 'limit' | 'trial' | 'recipient' | 'message' | 'busy' | 'unreachable' | 'unconfirmed' | 'unavailable' | 'name' | 'insecure' | 'refused' | 'no_login' | 'app_password' | 'unreadable' | 'app' | null;
+                    /**
+                     * When it takes messages again, where it said so.
+                     */
+                    until: string | null;
+                    /**
+                     * The sender's own line for the merchant.
+                     */
+                    line: string | {
+                        [key: string]: string;
+                    } | null;
+                    /**
+                     * The account writes only to addresses it has proved (Amazon's sandbox, Resend's shared address); null where the service does not say.
+                     */
+                    trial: boolean | null;
+                    testedAt: string | null;
+                };
+                marketing: {
+                    /**
+                     * `off`: nobody is chosen; `incomplete`: a key or the address is missing; `problem`: it refused, and its messages wait; `untested`: no test was taken since the last change; `ready`.
+                     */
+                    state: 'off' | 'incomplete' | 'problem' | 'untested' | 'ready';
+                    /**
+                     * The address it writes from.
+                     */
+                    from: string;
+                    problem: 'key' | 'rights' | 'sender' | 'account' | 'limit' | 'trial' | 'recipient' | 'message' | 'busy' | 'unreachable' | 'unconfirmed' | 'unavailable' | 'name' | 'insecure' | 'refused' | 'no_login' | 'app_password' | 'unreadable' | 'app' | null;
+                    /**
+                     * When it takes messages again, where it said so.
+                     */
+                    until: string | null;
+                    /**
+                     * The sender's own line for the merchant.
+                     */
+                    line: string | {
+                        [key: string]: string;
+                    } | null;
+                    /**
+                     * The account writes only to addresses it has proved (Amazon's sandbox, Resend's shared address); null where the service does not say.
+                     */
+                    trial: boolean | null;
+                    testedAt: string | null;
+                };
+            };
+            revision: number;
+        };
+    };
+};
+
+export type GetApiV1AdminSettingsEmailResponse = GetApiV1AdminSettingsEmailResponses[keyof GetApiV1AdminSettingsEmailResponses];
+
+export type PostApiV1AdminSettingsEmailData = {
+    body: {
+        expectedRevision: number;
+        /**
+         * Who sends the store's own email (codes, orders, staff): a built-in service, an installed app's (`<plugin id>:<provider id>`), or "" for the sender that comes with the store.
+         */
+        provider?: '' | 'cloudflare' | 'ses' | 'resend' | 'smtp' | string;
+        /**
+         * Who sends marketing; "" sends none. Never Cloudflare, whose terms allow no marketing.
+         */
+        marketingProvider?: '' | 'ses' | 'resend' | 'smtp' | string;
+        /**
+         * The address the store's own email comes from.
+         */
+        sender?: string;
+        /**
+         * The address of marketing; "" is `sender`.
+         */
+        marketingSender?: string;
+        cloudflareAccountId?: string;
+        cloudflareApiToken?: string;
+        sesRegion?: string;
+        sesAccessKeyId?: string;
+        sesSecretAccessKey?: string;
+        resendApiKey?: string;
+        smtpHost?: string;
+        /**
+         * 465 (TLS from the start) or 587 (STARTTLS).
+         */
+        smtpPort?: 587;
+        smtpUser?: string;
+        smtpPassword?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/email';
+};
+
+export type PostApiV1AdminSettingsEmailErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type PostApiV1AdminSettingsEmailError = PostApiV1AdminSettingsEmailErrors[keyof PostApiV1AdminSettingsEmailErrors];
+
+export type PostApiV1AdminSettingsEmailResponses = {
+    /**
+     * Email settings saved
+     */
+    200: {
+        success: true;
+        data: {
+            message: string;
+            revision: number;
+        };
+    };
+};
+
+export type PostApiV1AdminSettingsEmailResponse = PostApiV1AdminSettingsEmailResponses[keyof PostApiV1AdminSettingsEmailResponses];
+
+export type PostApiV1AdminSettingsEmailTestData = {
+    body: {
+        row: 'store' | 'marketing';
+        /**
+         * The signed-in person, or the contact email of the store's details, where answers go.
+         */
+        to: 'me' | 'contact';
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/email/test';
+};
+
+export type PostApiV1AdminSettingsEmailTestErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminSettingsEmailTestError = PostApiV1AdminSettingsEmailTestErrors[keyof PostApiV1AdminSettingsEmailTestErrors];
+
+export type PostApiV1AdminSettingsEmailTestResponses = {
+    /**
+     * What became of the test
+     */
+    200: {
+        success: true;
+        data: {
+            to: string;
+            /**
+             * Why it did not go; null when the sender took it.
+             */
+            problem: 'key' | 'rights' | 'sender' | 'account' | 'limit' | 'trial' | 'recipient' | 'message' | 'busy' | 'unreachable' | 'unconfirmed' | 'unavailable' | 'name' | 'insecure' | 'refused' | 'no_login' | 'app_password' | 'unreadable' | 'app' | null;
+            /**
+             * When it takes messages again, where it said so.
+             */
+            until: string | null;
+            /**
+             * The sender's own line for the merchant.
+             */
+            line: string | {
+                [key: string]: string;
+            } | null;
+        };
+    };
+};
+
+export type PostApiV1AdminSettingsEmailTestResponse = PostApiV1AdminSettingsEmailTestResponses[keyof PostApiV1AdminSettingsEmailTestResponses];
+
 export type GetApiV1AdminSettingsSmsData = {
     body?: never;
     path?: never;
@@ -77395,9 +77596,21 @@ export type GetApiV1AdminSettingsSmsResponses = {
     200: {
         success: true;
         data: {
+            /**
+             * Who sends the store's own SMS (codes, orders, replies): an app provider's `<plugin id>:<provider id>`.
+             */
             activeProvider: string | null;
             activeProviderConfigured: boolean;
+            /**
+             * Why it cannot send now, in the merchant's words.
+             */
             activeProviderError: string | null;
+            /**
+             * Who sends marketing SMS; null sends none.
+             */
+            marketingProvider: string | null;
+            marketingProviderConfigured: boolean;
+            marketingProviderError: string | null;
             revision: number;
         };
     };
@@ -77408,6 +77621,10 @@ export type GetApiV1AdminSettingsSmsResponse = GetApiV1AdminSettingsSmsResponses
 export type PostApiV1AdminSettingsSmsData = {
     body: {
         activeProvider?: string;
+        /**
+         * Who sends marketing; "" sends none.
+         */
+        marketingProvider?: '' | string;
         expectedRevision: number;
     };
     path?: never;
@@ -77470,9 +77687,21 @@ export type PostApiV1AdminSettingsSmsResponses = {
     200: {
         success: true;
         data: {
+            /**
+             * Who sends the store's own SMS (codes, orders, replies): an app provider's `<plugin id>:<provider id>`.
+             */
             activeProvider: string | null;
             activeProviderConfigured: boolean;
+            /**
+             * Why it cannot send now, in the merchant's words.
+             */
             activeProviderError: string | null;
+            /**
+             * Who sends marketing SMS; null sends none.
+             */
+            marketingProvider: string | null;
+            marketingProviderConfigured: boolean;
+            marketingProviderError: string | null;
             revision: number;
         };
     };
@@ -97296,7 +97525,7 @@ export type PostApiV1AdminAppsStopAllResponses = {
                 name: string;
             }>;
             /**
-             * What the store uses of them: payment methods checkout offers, active couriers, the chosen SMS service.
+             * What the store uses of them: payment methods checkout offers, active couriers, the chosen SMS services.
              */
             services: Array<{
                 /**
@@ -97309,6 +97538,10 @@ export type PostApiV1AdminAppsStopAllResponses = {
                  * false: its keys are missing, so it is not working today either.
                  */
                 ready: boolean;
+                /**
+                 * true: an SMS service that sends the store's marketing and nothing else.
+                 */
+                marketing: boolean;
             }>;
             /**
              * The apps that draw parts of the published theme; the store's own design shows instead.

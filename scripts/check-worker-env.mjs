@@ -12,7 +12,9 @@ const root = resolve(import.meta.dirname, "..");
 // sink in apps/api/wrangler.local.jsonc. Every other runtime value is either an
 // installed secret or a dashboard Platform setting (GET /api/v1/platform).
 export const ALLOWED_WRANGLER_VARS = Object.freeze({
-  "apps/api/wrangler.local.jsonc": Object.freeze(["LOCAL_MAILPIT_URL"]),
+  // The address the store's own email sender writes from: it belongs to the deployment, like the EMAIL binding beside it.
+  "apps/api/wrangler.jsonc": Object.freeze(["EMAIL_FROM"]),
+  "apps/api/wrangler.local.jsonc": Object.freeze(["EMAIL_FROM", "LOCAL_MAILPIT_URL"]),
 });
 
 // The resources a store needs: one R2 bucket, two rate limiters, no KV
@@ -152,6 +154,8 @@ export const apps = [
       "SCALIUS_LIMITS",
       // Optional: settings the host fixes over the saved ones (packages/core/src/settings-store/fixed-settings.ts).
       "SCALIUS_SETTINGS",
+      // Optional: the address EMAIL writes from (packages/core/src/integrations/email/settings.ts).
+      "EMAIL_FROM",
       // Optional non-D1 relational provider selection.
       "DATABASE_PROVIDER",
       "TURSO_DATABASE_URL",
@@ -352,6 +356,15 @@ function extractBalancedBlock(source, startIndex) {
         inString = false;
         quote = "";
       }
+      continue;
+    }
+
+    // A comment's apostrophe or brace opens nothing.
+    const comment = char === "/" ? { "/": "\n", "*": "*/" }[source[index + 1]] : undefined;
+    if (comment) {
+      const end = source.indexOf(comment, index + 2);
+      if (end < 0) break;
+      index = end + comment.length - 1;
       continue;
     }
 

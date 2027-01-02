@@ -38,6 +38,8 @@ interface AuthApiEnvelope<T = unknown> {
 }
 
 interface SendOtpData {
+  /** False while no sender has taken the code yet. */
+  sent?: boolean;
   resendAfterSeconds?: number;
 }
 
@@ -85,7 +87,7 @@ export interface VerifyCustomerOtpInput extends SendCustomerOtpInput {
 }
 
 export type SendCustomerOtpResult =
-  | { success: true; resendAfterSeconds: number }
+  | { success: true; sent: boolean; resendAfterSeconds: number }
   | { success: false; error: string; retryAfterSeconds?: number; codeStillValid?: boolean };
 
 export type VerifyCustomerOtpResult =
@@ -269,11 +271,11 @@ export async function sendCustomerOtp(input: SendCustomerOtpInput): Promise<Send
         // The dialog counts this wait down beside the message.
         error: failureMessage(res, raw, { showWait: false }),
         retryAfterSeconds: refusalWaitSeconds(raw, res.headers),
-        // The cooldown or the contact's ceiling: the code already sent still works.
+        // The cooldown, the contact's ceiling or a sender that took no new one: the code already sent still works.
         codeStillValid: isCodeStillValidRefusal(errorDetails(raw).reason),
       };
     }
-    return { success: true, resendAfterSeconds: raw.data?.resendAfterSeconds ?? 60 };
+    return { success: true, sent: raw.data?.sent !== false, resendAfterSeconds: raw.data?.resendAfterSeconds ?? 60 };
   } catch (error: unknown) {
     return { success: false, error: networkErrorMessage(error) };
   }
@@ -761,7 +763,7 @@ export type PhoneCodeRefusal =
   | "country_not_accepted";
 
 export type SendPhoneVerificationCodeResult =
-  | { success: true; resendAfterSeconds: number; confirmWith: PhoneCodeConfirmWith }
+  | { success: true; sent: boolean; resendAfterSeconds: number; confirmWith: PhoneCodeConfirmWith }
   | { success: false; error: string; status: number; retryAfterSeconds?: number; refusal?: PhoneCodeRefusal };
 
 export type VerifyPhoneResult =
@@ -796,7 +798,7 @@ export async function sendPhoneVerificationCode(phone?: string): Promise<SendPho
       credentials: "include",
       ...(phone ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone }) } : {}),
     }, CUSTOMER_AUTH_WRITE_TIMEOUT_MS);
-    const raw = await readEnvelope<{ resendAfterSeconds?: number; confirmWith?: string }>(res);
+    const raw = await readEnvelope<{ sent?: boolean; resendAfterSeconds?: number; confirmWith?: string }>(res);
     const data = raw.data;
     if (!res.ok || isFailedEnvelope(raw) || !data || (data.confirmWith !== "email" && data.confirmWith !== "phone")) {
       // Only send-code answers 503 for the store's text codes.
@@ -810,7 +812,7 @@ export async function sendPhoneVerificationCode(phone?: string): Promise<SendPho
         ...(refusal ? { refusal } : {}),
       };
     }
-    return { success: true, resendAfterSeconds: data.resendAfterSeconds ?? 60, confirmWith: data.confirmWith };
+    return { success: true, sent: data.sent !== false, resendAfterSeconds: data.resendAfterSeconds ?? 60, confirmWith: data.confirmWith };
   } catch (error: unknown) {
     return { success: false, error: networkErrorMessage(error), status: 0 };
   }

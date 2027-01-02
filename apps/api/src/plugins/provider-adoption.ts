@@ -7,8 +7,9 @@
 //            saved only once the service accepts them. A method the merchant
 //            hid is never added back here until its feature is turned off and
 //            on again.
-//   sms      When no notification SMS service is chosen, the first ready SMS
-//            provider whose keys its gateway accepts becomes it: when its feature turns on with its keys
+//   sms      When the store's own SMS service is not chosen, the first ready SMS
+//            provider whose keys its gateway accepts becomes it, unless the
+//            merchant chose it for marketing alone: when its feature turns on with its keys
 //            already saved, or when its keys are saved.
 //
 // Buyers never meet a service that has not answered with its keys
@@ -105,7 +106,7 @@ async function offerPaymentProviders(services: Services, turnedOn: readonly stri
   return answers;
 }
 
-/** Chooses this app's first SMS provider that is ready and accepts its keys as the notification SMS service when none is chosen. */
+/** Chooses this app's first SMS provider that is ready and accepts its keys as the store's SMS service when none is chosen; never one the merchant chose for marketing alone. */
 async function chooseReadySmsProvider(services: Services): Promise<void> {
   const { db, runtime, installation, encryptionKey } = services;
   if (installation.status !== "active") return;
@@ -115,11 +116,12 @@ async function chooseReadySmsProvider(services: Services): Promise<void> {
   const stored = await smsDocument.readDetailed(db, undefined, { skipCache: true });
   if (stored.invalid || stored.value.activeProvider.trim()) return;
   for (const declaration of candidates) {
+    if (idOf(installation, declaration) === stored.value.marketingProvider.trim()) continue;
     if (!(await providerSetup(runtime, installation, declaration, encryptionKey)).ready) continue;
     if (!(await ask(services, declaration)).ok) continue;
     try {
       // The revision read above: a service chosen meanwhile wins.
-      await smsDocument.write(db, { activeProvider: qualifiedProviderId(installation.pluginId, declaration.id) }, undefined, { expectedRevision: stored.revision });
+      await smsDocument.write(db, { activeProvider: idOf(installation, declaration) }, undefined, { expectedRevision: stored.revision });
     } catch (error) {
       if (!(error instanceof SettingsRevisionConflictError)) throw error;
     }
@@ -164,20 +166,18 @@ export async function putServicesToUse(
   return answers;
 }
 
-/** The app providers the store has chosen where buyers meet them: checkout's methods, the SMS and e-mail service, the WhatsApp sender. */
-async function chosenProviders(db: Database, kinds: ReadonlySet<string>): Promise<Set<string>> {
+/** The app providers the store has chosen where buyers meet them: checkout's methods, the SMS and e-mail service (or only their marketing), the WhatsApp sender. */
+async function chosenProviders(db: Database, kinds: ReadonlySet<string>): Promise<Map<string, "chosen" | "marketing">> {
   const [payments, sms, email, whatsapp] = await Promise.all([
     kinds.has("payment") ? paymentMethodsDocument.readDetailed(db) : null,
     kinds.has("sms") ? smsDocument.readDetailed(db) : null,
     kinds.has("email") ? emailDocument.readDetailed(db) : null,
     kinds.has("messaging") ? whatsappDocument.readDetailed(db) : null,
   ]);
-  return new Set([
-    ...(payments && !payments.invalid ? payments.value.enabledMethods ?? [] : []),
-    sms?.value.activeProvider.trim() ?? "",
-    email?.value.provider ?? "",
-    whatsapp?.value.provider ?? "",
-  ]);
+  const marketing = [sms?.value.marketingProvider, email?.value.marketingProvider];
+  const store = [...(payments && !payments.invalid ? payments.value.enabledMethods ?? [] : []), sms?.value.activeProvider.trim(), email?.value.provider, whatsapp?.value.provider];
+  // One that sends both is the store's.
+  return new Map([...marketing.map((id) => [id ?? "", "marketing"] as const), ...store.map((id) => [id ?? "", "chosen"] as const)]);
 }
 
 /**
@@ -244,12 +244,12 @@ const runningProviders = (installations: readonly PluginInstallation[]) => insta
 /**
  * Whether a running provider is used by the store, for its status on the app
  * page: a payment method checkout lists or the merchant hid (or that cannot
- * charge the store's currency), the chosen SMS, e-mail or WhatsApp sender or
- * another one. One that brings buyers' chats into the inbox is in use whoever
+ * charge the store's currency), the chosen SMS, e-mail or WhatsApp sender
+ * (`marketing`: of marketing alone) or another one. One that brings buyers' chats into the inbox is in use whoever
  * sends the store's own messages (chats): every reply goes back through it.
  * Other kinds have no such choice (null).
  */
-export type ProviderUse = "offered" | "hidden" | "currency" | "chosen" | "chats" | "not_chosen" | null;
+export type ProviderUse = "offered" | "hidden" | "currency" | "chosen" | "marketing" | "chats" | "not_chosen" | null;
 
 export async function providerUse(db: Database, installations: readonly PluginInstallation[]): Promise<Map<string, ProviderUse>> {
   const running = runningProviders(installations);
@@ -265,7 +265,8 @@ export async function providerUse(db: Database, installations: readonly PluginIn
       return [id, chosen.has(id) ? "offered" : "hidden"];
     }
     if (canBeChosen(provider)) {
-      if (chosen.has(id)) return [id, "chosen"];
+      const chosenFor = chosen.get(id);
+      if (chosenFor) return [id, chosenFor];
       return [id, provider.kind === "messaging" && provider.operations?.includes("verifyWebhook") ? "chats" : "not_chosen"];
     }
     return [id, null];
@@ -281,7 +282,8 @@ export async function publishedThemeAppReferences(db: Database) {
   return theme ? storefrontThemeAppReferences(theme).filter((reference) => !reference.hidden) : [];
 }
 
-export type AppService = { id: string; kind: "payment" | "courier" | "sms"; name: string; ready: boolean };
+/** `marketing`: an SMS service that sends the store's marketing and nothing else. */
+export type AppService = { id: string; kind: "payment" | "courier" | "sms"; name: string; ready: boolean; marketing: boolean };
 
 /**
  * What the store loses when these running apps stop: the payment methods
@@ -303,7 +305,7 @@ export async function servicesOf(
   ]);
   const booked = new Set(couriers.map((row) => row.type));
   const used = running.filter(({ id, provider: { kind } }) =>
-    (kind === "payment" && use.get(id) === "offered") || (kind === "sms" && use.get(id) === "chosen") || (kind === "courier" && booked.has(id)));
+    (kind === "payment" && use.get(id) === "offered") || (kind === "sms" && (use.get(id) === "chosen" || use.get(id) === "marketing")) || (kind === "courier" && booked.has(id)));
   const runtime = createAppProviderRuntime({ env, db, ctx });
   const encryptionKey = getCredentialEncryptionKey(env as unknown as Record<string, unknown>);
   return {
@@ -312,6 +314,7 @@ export async function servicesOf(
       kind: provider.kind as AppService["kind"],
       name: provider.name,
       ready: (await providerSetup(runtime, installation, provider, encryptionKey)).ready,
+      marketing: use.get(id) === "marketing",
     }))),
     themeApps: installations.map((installation) => installation.pluginId)
       .filter((pluginId) => references.some((reference) => reference.pluginId === pluginId)),

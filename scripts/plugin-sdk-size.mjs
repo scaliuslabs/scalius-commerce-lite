@@ -142,7 +142,7 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // Deposits, kept cards and changed answers in the sealed contract (+4.3).
     // Files a page is given, kept and refused as the store does, and media.import_file (+14).
     // An order's items edited: its quote and its write in the sealed contract (+18).
-    "./testing": 2504, // 2501.2 with icons and a picture's fit; 2494; 2466.5; 2452.2; 2447.9; 2439.9 (2352.9), a developer's own tests: the sealed contract is most of it
+    "./testing": 2505, // 2504.2 with an email's replyTo (2504 before); 2501.2 with icons and a picture's fit; 2494; 2466.5; 2452.2; 2447.9; 2439.9 (2352.9), a developer's own tests: the sealed contract is most of it
     "./storefront/testing": 1034, // 1032.1 with the icons' outlines; 981.8 (980.8)
   },
   // Apps bundled against the packed SDK: `plugin.js` (unminified) and `storefront.js` (minified).

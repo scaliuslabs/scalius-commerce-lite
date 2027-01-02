@@ -8,6 +8,7 @@ export * from "./sign-in-recovery";
 export * from "./otp-delivery-receipts";
 export * from "./customer-auth-rate-limit";
 export * from "./customer-auth-otp-challenges";
+export * from "./standing-code";
 export * from "./customer-code-channels";
 export * from "./sign-in-readiness";
 export * from "./customer-tags";

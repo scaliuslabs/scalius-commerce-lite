@@ -1,8 +1,9 @@
 // src/integrations/sms/index.ts
-// The SMS port: the merchant's chosen gateway (an app provider), resolved per
-// send from the `sms` settings document.
+// The SMS port: the merchant's chosen gateway (an app provider) for the store's
+// own messages and for its marketing, resolved per send from the `sms` settings
+// document.
 
-export type { SmsProvider } from "./port";
+export type { SmsSender } from "./port";
 export {
   getActiveSmsProvider,
   getSmsProviderReadiness,

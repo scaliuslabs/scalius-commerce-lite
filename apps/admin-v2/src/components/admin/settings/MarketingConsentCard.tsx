@@ -16,6 +16,7 @@ import { useMessages } from "~/i18n";
 import { customerMarketingMessages } from "~/i18n/customer-marketing";
 import { customersMessages } from "~/i18n/customers";
 import { settingsMessages } from "~/i18n/settings";
+import { MarketingEmailOff } from "./MarketingEmailOff";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading, SettingsField } from "./SettingsPage";
 import { SettingsCheckbox } from "./SettingsCheckbox";
@@ -101,6 +102,7 @@ export function MarketingConsentCard() {
 
   return (
     <SettingsCard id="marketingConsent" title={t("marketingSettingsTitle")} description={t("marketingSettingsDescription")}>
+      <MarketingEmailOff />
       <SettingsCheckbox
         id="marketing-checkout"
         label={t("checkoutCheckbox")}

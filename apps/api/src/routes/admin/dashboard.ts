@@ -25,6 +25,7 @@ import { FUNCTION_FAILURES, listPluginsNamingCountries, listRefusingFunctions, p
 import { dismissSetupGuide, readSetupGuideDismissed, showSetupGuide } from "@scalius/core/modules/settings";
 import { getEmailProviderReadiness } from "@scalius/core/integrations/email";
 import { withScopedReads } from "@scalius/core/settings-store";
+import { MESSAGE_ROWS } from "@scalius/shared/message-purposes";
 import { isReady } from "@scalius/shared/readiness";
 
 import { PLUGIN_CATALOG } from "../../plugins/catalog.gen";
@@ -319,6 +320,9 @@ const setupGuideSchema = z.object({
     waitingScripts: z.number().int().min(0).openapi({
         description: "The store's own tracking code that runs only for visitors who allow marketing, because nobody said what it is for.",
     }),
+    emailStopped: z.enum(MESSAGE_ROWS).nullable().openapi({
+        description: "The store's own email (`store`) or its marketing is refused by the service that sends it, so its messages wait (Settings → Notifications → Email).",
+    }),
     emailWaitedForBy: z.enum(["customers", "staff"]).nullable().openapi({
         description: "Email cannot be sent yet (Settings → Notifications) and somebody waits for it: a customer's order messages (`customers`), else only the staff who are to get new orders by email (`staff`). They go out once email works.",
     }),
@@ -423,6 +427,7 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
         placesApp: placesAppOf(PLACE_ADDRESS_COUNTRY, installations),
         onlinePayment: { ready: onlinePaymentReady, blockedProducts: onlinePaymentReady === false ? facts.onlinePaidProducts : 0 },
         waitingScripts: facts.waitingScripts,
+        emailStopped: emailWaitedForBy ? null : facts.emailStopped,
         emailWaitedForBy,
         oldRates: await nameOldRates(db, facts.oldAppRates),
     };

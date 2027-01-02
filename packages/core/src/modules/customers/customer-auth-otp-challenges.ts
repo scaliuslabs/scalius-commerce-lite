@@ -7,6 +7,7 @@ import { CODE_REFUSED_REASON } from "@scalius/shared/customer-auth-policy";
 import { toLatinDigits } from "@scalius/shared/phone-input";
 import { maskOtpIdentifier } from "./otp-delivery-receipts";
 import { OTP_RESEND_COOLDOWN_REASON } from "./customer-auth-rate-limit";
+import { beside, holdsCode, replacesCode } from "./standing-code";
 import {
     encryptCredential,
     otpHmacSha256Hex,
@@ -65,6 +66,8 @@ export interface PersistedCustomerAuthOtpChallenge {
     resendAvailableAt: number;
     /** Seconds until a resend, from the same clock reading the row was written with. */
     resendAfterSeconds: number;
+    /** A code sent before still stands beside this one (./standing-code.ts). */
+    replaces: boolean;
 }
 
 export interface CheckCustomerAuthOtpCodeInput {
@@ -133,15 +136,13 @@ export async function persistCustomerAuthOtpChallenge(
                 identifierMasked: values.identifierMasked,
                 deliveryTargetEncrypted: values.deliveryTargetEncrypted,
                 deliveryNameEncrypted: null,
-                codeHash: values.codeHash,
                 status: "pending",
-                attempts: 0,
                 maxAttempts: values.maxAttempts,
                 resendAvailableAt: values.resendAvailableAt,
-                expiresAt: values.expiresAt,
                 consumedAt: null,
-                createdAt: values.createdAt,
                 updatedAt: values.updatedAt,
+                // The code sent before stays good until this one went out.
+                ...beside(customerAuthOtpChallenges, usableChallenge(input.otpKey, now), values),
             },
             where: or(
                 lte(customerAuthOtpChallenges.resendAvailableAt, now),
@@ -154,6 +155,7 @@ export async function persistCustomerAuthOtpChallenge(
             deliveryKey: customerAuthOtpChallenges.deliveryKey,
             expiresAt: customerAuthOtpChallenges.expiresAt,
             resendAvailableAt: customerAuthOtpChallenges.resendAvailableAt,
+            replaces: replacesCode(customerAuthOtpChallenges),
         });
 
     const row = rows[0];
@@ -197,7 +199,7 @@ export async function checkCustomerAuthOtpCode(
     const codeHash = await hashOtpCode(input.code, input.otpKey, input.encryptionKey);
     const identifierHash = await hashCustomerAuthOtpIdentifier(input.identifier, input.encryptionKey);
     const { attempts, maxAttempts, status, expiresAt } = customerAuthOtpChallenges;
-    const right = sql`${customerAuthOtpChallenges.codeHash} = ${codeHash}`;
+    const right = holdsCode(customerAuthOtpChallenges, codeHash);
     const [checked] = await db.update(customerAuthOtpChallenges)
         .set({
             attempts: sql`case when ${right} then ${attempts} else ${attempts} + 1 end`,
@@ -215,7 +217,7 @@ export async function checkCustomerAuthOtpCode(
             eq(customerAuthOtpChallenges.identifierHash, identifierHash),
         ))
         .returning({ codeHash: customerAuthOtpChallenges.codeHash });
-    if (checked?.codeHash !== codeHash) throw codeRefused();
+    if (!checked?.codeHash.includes(codeHash)) throw codeRefused();
     return { otpKey: input.otpKey, codeHash };
 }
 
@@ -229,8 +231,8 @@ export const CHECKED_CODE_GONE = "CHECKED_CODE_GONE";
  */
 export function spendCheckedOtpCode(db: Database, checked: CheckedCustomerAuthOtpCode): BatchItem<"sqlite"> {
     const now = Math.floor(Date.now() / 1000);
-    const { attempts, otpKey, codeHash } = customerAuthOtpChallenges;
-    const stands = and(usableChallenge(checked.otpKey, now), eq(codeHash, checked.codeHash))!;
+    const { attempts, otpKey } = customerAuthOtpChallenges;
+    const stands = and(usableChallenge(checked.otpKey, now), holdsCode(customerAuthOtpChallenges, checked.codeHash))!;
     return db.update(customerAuthOtpChallenges).set({
         status: "consumed",
         attempts: batchGuardedInteger(stands, sql`${attempts} + 1`, CHECKED_CODE_GONE),

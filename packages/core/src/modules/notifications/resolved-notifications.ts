@@ -41,6 +41,7 @@ import {
 import { getNotificationTemplates } from "./notification-templates.service";
 import {
   isCodeBearingNotificationType,
+  messageStartedBy,
   type ResolvedNotificationType,
   type StaffAlertNotificationType,
 } from "./notification-types";
@@ -107,6 +108,8 @@ export interface ResolvedNotificationOptions {
   encryptionKey?: string;
   /** The app providers a saved SMS or email choice may name. */
   appProviders?: AppProviders;
+  /** What wrote the outbox row (`messageStartedBy`). */
+  source?: string;
 }
 
 function receiptSubject(input: Pick<ResolvedNotificationSend, "subjectType" | "subjectId" | "orderId">): DeliveryReceiptSubject {
@@ -227,6 +230,8 @@ export async function sendResolvedNotification(
             ...renderEmailTemplate(type, language, templates.email[type], variables),
           });
           return sendEmail({
+            purpose: "order",
+            startedBy: messageStartedBy(type, options.source),
             ...rendered,
             to: email,
             fromName: store.name ?? undefined,
@@ -267,7 +272,7 @@ async function sendResolvedSms(
   try {
     const { getActiveSmsProvider, getSmsProviderReadiness } = await import("../../integrations/sms");
     const readiness = await getSmsProviderReadiness(db, options.encryptionKey, options.appProviders);
-    const provider = isReady(readiness) ? await getActiveSmsProvider(db, options.encryptionKey, options.appProviders) : null;
+    const provider = isReady(readiness) ? await getActiveSmsProvider(db, "order", options.appProviders) : null;
     if (!provider) {
       return notReadyDelivery({
         ...base,
@@ -291,7 +296,7 @@ async function sendResolvedSms(
       ...target,
       redact,
       // The receipt's reference keys the provider's idempotency, as for every other SMS.
-      send: async (delivery) => provider.send({ to: phone, text: message, idempotencyKey: createProviderClientReference(delivery) }, {}),
+      send: async (delivery) => provider.send({ to: phone, text: message, idempotencyKey: createProviderClientReference(delivery) }),
     });
   } catch (error: unknown) {
     const detail = redact ? redactSecrets(normalizeError(error), redact) : normalizeError(error);
@@ -374,6 +379,8 @@ export async function sendStaffAlertNotification(
       outcomes.push(blocked ?? await dispatchWithReceipt({
         ...target,
         send: async (delivery) => sendEmail({
+          purpose: "staff",
+          startedBy: messageStartedBy(type, options.source),
           ...renderMessageEmail({
             language: store.language,
             store,

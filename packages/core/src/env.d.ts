@@ -17,16 +17,9 @@
  * Minimal Cloudflare Workers environment bindings read by @scalius/core.
  */
 interface Env {
-  // integrations/email/*: `context.env.EMAIL` is the Cloudflare send binding.
-  EMAIL?: {
-    send(message: {
-      to: string | { email: string; name?: string } | Array<string | { email: string; name?: string }>;
-      from: string | { email: string; name?: string };
-      subject: string;
-      html?: string;
-      text?: string;
-    }): Promise<{ messageId: string }>;
-  };
+  // integrations/email/*: the deployment's own sender and the address it writes from.
+  EMAIL?: import("./integrations/email").EmailBinding;
+  EMAIL_FROM?: string;
 
   // Passed through to `getDb(env)` / `resolveDatabaseConfiguration(env)`.
   DB?: D1Database;

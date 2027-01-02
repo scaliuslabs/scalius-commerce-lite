@@ -128,7 +128,7 @@ Rules that keep it acyclic:
 
 ## Provider ports
 
-`@scalius/shared/plugins/providers` defines one port per provider kind (`PROVIDER_KINDS`). Built-in adapters (Stripe, the email senders) and app providers implement the same port. Core resolves a provider by id and never asks which kind it got. A built-in id never contains a colon; an app's is `<plugin id>:<provider id>`.
+`@scalius/shared/plugins/providers` defines one port per provider kind (`PROVIDER_KINDS`). Built-in adapters (Stripe) and app providers implement the same port. The built-in email senders (`packages/core/src/integrations/email/`) are plain functions of their own keys and one finished message: they read no database and no setting, `sendEmail` finishes the message, and each loads with its first one. A merchant makes two choices, who sends the store's own email and who its marketing; the store's own may be left to the sender the deployment brings (`env.EMAIL`), which also takes sign-in codes and password links when the chosen one surely cannot send. Core resolves a provider by id and never asks which kind it got. A built-in id never contains a colon; an app's is `<plugin id>:<provider id>`.
 
 - The API builds each request's app providers from `plugin_registrations` rows of kind `provider` (`apps/api/src/plugins/providers/`). Payment and courier providers join their registries (`payments/gateways/registry.ts`, `delivery/couriers/registry.ts`); the others reach core through the `AppProviders` lookup (`packages/core/src/integrations/provider-port.ts`).
 - Core asks for an app provider only when the saved choice names one, so a store on built-in providers reads no plugin table. Without a lookup an app choice fails closed.

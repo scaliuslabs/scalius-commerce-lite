@@ -78,6 +78,34 @@ echo '{ "platform": { "apiUrl": "https://api.example.com", "setupTokenRequired":
 - The dashboard shows a fixed address as set by the hosting, and a save that would change one is refused. Nothing is written into the saved settings: `wrangler secret delete SCALIUS_SETTINGS` brings them back.
 - Secret fields cannot be fixed. A value that is not such an object fixes nothing, and `/readyz` answers 503; the operator's read of it says why.
 
+## Email
+
+A store sends through `EMAIL`, a binding of the API Worker, until its owner chooses another service under **Settings → Notifications → Email** (Amazon SES, Resend, Cloudflare by API token, a mail server, or an app). Without the binding, nothing is sent until they do. Marketing email always needs a service of the store's own, and Cloudflare's terms do not allow it.
+
+`EMAIL` is Cloudflare's `send_email` binding, as in the committed config, or a service binding to a Worker of yours with the same [`send(message)`](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/): it answers `{ messageId }` or throws an `Error` with one of Cloudflare's codes as `code`. Your Worker needs a compatibility date of 2026-04-21 or later: before it, an error arrives without its `code`.
+
+- **`EMAIL_FROM`** (a plain variable, optional) is the address it writes from. With it the dashboard shows that address and asks for none. It is never saved with the store.
+- **What a message is** stands in headers that Cloudflare passes on as they are: `X-Email-Purpose` (`code`, `order`, `staff`, `service`), `X-Email-Started-By` (`visitor`, `staff`, `app`) and `X-Email-Key`, the same for every try of one message.
+- **What a refusal is about** its code says. `E_DAILY_LIMIT_EXCEEDED`: every message waits, and only sign-in codes are still tried. `E_RATE_LIMIT_EXCEEDED`: that one message waits. Either error may carry `until`, when to come back (ISO 8601), and `line`, one sentence for the merchant (a string, or `{ en, bn }`). A waiting message uses up no try.
+- **When the service the owner chose cannot send** (a wrong key, a used-up limit, a trial account), sign-in codes and password links go through `EMAIL`. Every other email waits for the chosen service.
+
+### When an owner cannot sign in
+
+A backup code always works. Without one, and without an email that arrives, whoever runs the store has two ways:
+
+- **Send through `EMAIL` again**, whatever the dashboard says. If you fix other settings already, add `email` to that value: the command replaces the whole of it. Once it is taken out again, the owner's choice stands.
+
+```sh
+echo '{ "email": { "provider": "" } }' | (cd apps/api && pnpm exec wrangler secret put SCALIUS_SETTINGS)
+```
+
+- **Turn off two-step sign-in for one person.** They sign in with their password and turn it on again under **My account**. Run it on the store's database, for D1 with `pnpm exec wrangler d1 execute <database> --remote --command "…"`:
+
+```sql
+DELETE FROM two_factor WHERE user_id IN (SELECT id FROM "user" WHERE email = 'owner@yourshop.com');
+UPDATE "user" SET two_factor_enabled = 0, two_factor_method = NULL WHERE email = 'owner@yourshop.com';
+```
+
 ## Live installs
 
 On wherever the host has a Worker Loader (standard), on both Workers, with no flag. Turn them off with `--no-live-installs`, `SCALIUS_LIVE_INSTALLS=0`, or for good with `pnpm plugin live-installs off`. The dashboard then says that a developer adds apps. Locally, `SCALIUS_CAPACITY=standard pnpm dev` runs both Workers with them.
