@@ -4,7 +4,7 @@
 // 24. Dezember 2026".
 import { formatMoney } from "./currency";
 import { dateLocale, formatDateTime, formatNumber, localeDigits, numberLocale } from "./locale-format";
-import { formatAmount, moneyLocale, placeMoneySymbol } from "./money-format";
+import { currencySymbol, formatAmount, moneyLocale, placeMoneySymbol } from "./money-format";
 
 /** Whose numbers: a page language ("de") and a country ("DE"), null where none is known. */
 export interface ReaderLocale {
@@ -26,10 +26,10 @@ export function readerFormat(reader: ReaderLocale) {
     digits: (text: string) => localeDigits(text, locale),
     date: (value: Date | number, options: Intl.DateTimeFormatOptions) => formatDateTime(value, dateLocale(language, region), options),
     money: (amount: number, code: string) => formatMoney(amount, { code, language, region }),
-    /** An accounting document's amount: the currency's code and all its decimals ("BDT 1,250.00", "1.250,00 EUR"). */
-    codedMoney: (amount: number, code: string, decimals: number) => {
+    /** A paper's amount, with all its decimals ("৳1,250.00", "1.250,00 €"). */
+    fullMoney: (amount: number, code: string, decimals: number) => {
       const money = moneyLocale(code, language, region);
-      return placeMoneySymbol(formatAmount(Math.abs(amount), money, decimals), code, money, amount < 0);
+      return placeMoneySymbol(formatAmount(Math.abs(amount), money, decimals), currencySymbol(code), money, amount < 0);
     },
   };
 }

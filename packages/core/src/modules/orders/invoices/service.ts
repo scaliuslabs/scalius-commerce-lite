@@ -29,8 +29,8 @@ import {
 import { foldBuyerOrderLines, orderLineOrder, unitsLeftSql, writeOrderRows } from "../../order-kernel";
 import { readLetterhead } from "../../notifications";
 import { readInvoiceOrderSource, readInvoiceOrderToday } from "./order-reader";
+import { INVOICE_RENDER_VERSION, type InvoicePaymentToday } from "./document";
 import {
-  INVOICE_RENDER_VERSION,
   INVOICE_SNAPSHOT_SCHEMA_VERSION,
   formatInvoiceNumber,
   hashInvoiceContent,
@@ -40,16 +40,11 @@ import {
   stableInvoiceStringify,
   validateInvoiceBusinessInfo,
   type InvoiceDocument,
-  type InvoicePaymentToday,
   type StoredInvoiceSnapshot,
 } from "./snapshot";
 
-export {
-  formatInvoiceNumber,
-  type InvoiceDocument,
-  type InvoiceOrderItemSnapshot,
-  type InvoiceOrderSnapshot,
-} from "./snapshot";
+export type { InvoiceOrderItemSnapshot, InvoiceOrderSnapshot } from "./document";
+export { formatInvoiceNumber, type InvoiceDocument } from "./snapshot";
 
 const INVOICE_SEQUENCE_KEY = "default";
 const ISSUE_RETRY_LIMIT = 4;

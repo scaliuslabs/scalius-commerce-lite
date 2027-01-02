@@ -8,12 +8,11 @@ import { buyerLineAddOnRows, rowItemsOnly } from "@scalius/shared/buyer-line-add
 import { invoiceNothingDue, invoiceRefundSummary } from "@scalius/shared/invoice-refunds";
 import { lineEntryWords, presentLineEntry } from "@scalius/shared/line-entry-words";
 import { fromMinor, toMinor } from "@scalius/shared/money";
-import { currencySymbol, formatAmount, moneyLocale, placeMoneySymbol } from "@scalius/shared/money-format";
 import { isFreeOrderLine } from "@scalius/shared/order-money-presentation";
 import { documentCashCollectionPoint, isBuiltInOrderPaymentMethod } from "@scalius/shared/order-payment-methods";
 import { orderSummaryRows } from "@scalius/shared/order-summary-rows";
 import { formatOrderNumberIn } from "@scalius/shared/order-utils";
-import { letterheadHtml, letterheadName, letterheadPhone, pageFootCss, paperDocument, paperLines, text, type Letterhead, type PaperLanguage } from "@scalius/shared/paper";
+import { letterheadHtml, letterheadName, letterheadPhone, pageFootCss, paperDocument, paperLines, text, type PaperLanguage } from "@scalius/shared/paper";
 import { parcelCarrier } from "@scalius/shared/shipment-state";
 import { formatPhoneIn } from "@scalius/shared/phone-input";
 import { presentCheckoutAttributes } from "@scalius/shared/plugins/checkout-attribute-text";
@@ -22,15 +21,12 @@ import { ServiceUnavailableError } from "../../../errors";
 import { asBuyerReads } from "../../order-kernel/browser";
 import { formatOrderBillingAddress, orderDisplayAddress } from "../billing-display";
 import { ORDER_PAPER_WORDS } from "./paper-words";
-import type { InvoiceDocument, InvoiceOrderItemSnapshot } from "./snapshot";
+import type { InvoiceOrderItemSnapshot, OrderPaperDocument } from "./document";
 
 export const MAX_PRINTABLE_INVOICE_BYTES = 262_144;
 
 /** `invoice`; `slip`: what is in the parcel, no prices; `label`: one page to stick on it. */
 export type OrderPaperKind = "invoice" | "slip" | "label";
-
-/** What a paper is made of: the order's invoice document, with as much of the store's details as it prints. */
-export type OrderPaperDocument = Omit<InvoiceDocument, "businessInfo"> & { businessInfo: Letterhead & { invoiceFooterText: string } };
 
 export interface OrderPaperReader {
   /** The language of its words: the order's for the buyer's copy, the staff member's for a staff copy. */
@@ -75,8 +71,7 @@ function readOrder(document: OrderPaperDocument, reader: OrderPaperReader) {
   // Issued as `invoice-v1`, it writes numbers in the language of its words, as it did then (`INVOICE_RENDER_VERSION`).
   const numbers = document.renderVersion !== "invoice-v1" && reader.numbers ? reader.numbers : { language, region: reader.country };
   const format = readerFormat(numbers);
-  const moneyIn = moneyLocale(currency, numbers.language, numbers.region);
-  const money = (minor: number) => placeMoneySymbol(formatAmount(fromMinor(Math.abs(minor), decimals), moneyIn, decimals), currencySymbol(currency), moneyIn, minor < 0);
+  const money = (minor: number) => format.fullMoney(fromMinor(minor, decimals), currency, decimals);
   const day = (value: Date) => format.date(value, { timeZone: reader.timeZone, dateStyle: "medium" });
   const countryName = { countryName: (code: string) => countryDisplayName(code, language) };
   const address = oncePerPlace(formatAddressInline(orderDisplayAddress(order), countryName));
@@ -212,7 +207,7 @@ function invoiceHtml(document: OrderPaperDocument, reader: OrderPaperReader, rea
 
 /** What the parcel holds: each line less the units refunded and those an earlier parcel took. */
 function packedItems(document: OrderPaperDocument) {
-  const unitsOf = (lines: InvoiceDocument["refundedUnits"]) => new Map((lines ?? []).map((line) => [line.itemId, line.quantity]));
+  const unitsOf = (lines: OrderPaperDocument["refundedUnits"]) => new Map((lines ?? []).map((line) => [line.itemId, line.quantity]));
   const [refunded, sent] = [unitsOf(document.refundedUnits), unitsOf(document.sentUnits)];
   const skus = new Map((document.skus ?? []).map((line) => [line.itemId, line.sku]));
   return document.order.items.flatMap((item) => {

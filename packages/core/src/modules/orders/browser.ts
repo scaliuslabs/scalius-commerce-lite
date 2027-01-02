@@ -7,4 +7,6 @@ export * from "./csv-export";
 export * from "./billing-display";
 export * from "./line-presentation";
 export * from "./actions";
+export * from "./invoices/document";
+export * from "./invoices/paper-words";
 export * from "./invoices/order-paper";

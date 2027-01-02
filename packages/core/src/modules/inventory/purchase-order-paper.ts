@@ -7,7 +7,6 @@ import type { Database } from "@scalius/database/client";
 import { inventoryLocations } from "@scalius/database/schema";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
-import { currencySymbol, formatAmount, moneyLocale, placeMoneySymbol } from "@scalius/shared/money-format";
 import { letterheadHtml, letterheadName, letterheadPhone, pageFootCss, paperDocument, paperLines, text, type Letterhead, type PaperLanguage } from "@scalius/shared/paper";
 import { readerFormat } from "@scalius/shared/reader-format";
 import { locationNameIn } from "@scalius/shared/seeded-location";
@@ -73,8 +72,7 @@ export function renderPurchaseOrderPaper(order: Omit<PurchaseOrderDetail, "recei
   const words = WORDS[language];
   const format = readerFormat({ language, region: paper.country });
   const decimals = getDecimalPlaces(order.currency);
-  const moneyIn = moneyLocale(order.currency, language, paper.country);
-  const money = (minor: number) => text(placeMoneySymbol(formatAmount(fromMinor(Math.abs(minor), decimals), moneyIn, decimals), currencySymbol(order.currency), moneyIn, minor < 0));
+  const money = (minor: number) => text(format.fullMoney(fromMinor(minor, decimals), order.currency, decimals));
   const day = (value: Date, timeZone: string) => format.date(value, { timeZone, dateStyle: "medium" });
   const number = `${words.title} ${order.displayNumber}`;
   const { supplier } = order;

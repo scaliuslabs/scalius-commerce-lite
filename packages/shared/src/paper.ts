@@ -3,8 +3,8 @@
 // store's letterhead and the line at the foot of each page. Plain HTML text, so
 // the server and the dashboard print the same paper, and a test can print it.
 //
-// Black text on white, whatever the theme or the device: many shops print in
-// black and white. The theme gives its logo and one thin line of its colour.
+// Black text on white, whatever the theme, for a printer without colour. The
+// theme gives its logo and one thin line of its colour.
 import { storedCountryNameIn } from "./address";
 import { escapeHtml } from "./html-escape";
 import { localeDigits } from "./locale-format";
