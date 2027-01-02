@@ -211,7 +211,7 @@ export function InvoiceFields() {
           onChange={(event) => setValue("invoicePrefix", event.target.value)}
         />
       </SettingsField>
-      <FieldSet label={t("invoiceLogo")} error={isValidLogo(values.invoiceLogoUrl) ? undefined : t("logoUrlInvalid")}>
+      <FieldSet label={t("invoiceLogo")} help={t("invoiceLogoHelp")} error={isValidLogo(values.invoiceLogoUrl) ? undefined : t("logoUrlInvalid")}>
         <div className="flex items-center gap-3">
           <div className="grid h-16 w-32 shrink-0 place-items-center rounded-lg border border-border bg-muted p-2">
             {logoUrl ? (

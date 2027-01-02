@@ -13,6 +13,7 @@ import {
 import { isReady } from "@scalius/shared/readiness";
 import { toLatinDigits } from "@scalius/shared/phone-input";
 import { Alert } from "~/components/ui/alert";
+import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
@@ -442,9 +443,11 @@ function SmsChoice({ id, label, help, value, apps = [], nobody = false, same = f
   const t = useMessages(notificationsMessages);
   const appT = useMessages(appProvidersMessages);
   const app = apps.find((candidate) => candidate.id === value);
+  // Chosen, and switched off in its app since: it keeps its name, for the merchant chose it.
+  const off = useSwitchedOffServices("sms").find((service) => service.id === value);
   return (
     <>
-      <SettingsField id={id} label={<span className="flex items-center gap-2">{label}{app ? <AppProviderBadge provider={app} /> : null}</span>} help={help}>
+      <SettingsField id={id} label={<span className="flex items-center gap-2">{label}{app ? <AppProviderBadge provider={app} /> : off ? <Badge variant="warning">{appT("off")}</Badge> : null}</span>} help={help}>
         <SearchableSelect
           id={id}
           value={value ?? ""}
@@ -454,10 +457,12 @@ function SmsChoice({ id, label, help, value, apps = [], nobody = false, same = f
           options={[
             ...(nobody ? [{ value: "", label: t("smsNobody"), help: t("smsNobodyHelp") }] : []),
             ...apps.map((candidate) => appProviderOption(candidate, appT)),
+            ...(off ? [{ value: off.id, label: off.name, description: appT("switchedOff", { app: off.appName }), group: appT("apps") }] : []),
           ]}
         />
       </SettingsField>
       {app ? same ? <p className="text-body">{t("smsSameBalance")}</p> : <AppProviderStatus provider={app} named={false} />
+        : off ? same ? null : <Alert variant="warning">{t("smsServiceOff", { name: off.name, app: off.appName })}</Alert>
         : value && error ? <Alert variant="warning">{error}</Alert>
         : null}
     </>
@@ -596,9 +601,15 @@ export function SendingCard() {
   const sms = useQuery(smsQuery);
   const canSeeApps = useHasPermission(ADMIN_PERMISSIONS.APPS_VIEW);
   const smsApps = useSmsApps();
+  const smsOff = useSwitchedOffServices("sms");
+  const appT = useMessages(appProvidersMessages);
   if (!rules.data) return null;
-  const smsName = (id: string | null) => smsApps?.find((candidate) => candidate.id === id)?.name;
   const status = (ready: boolean, detail?: string) => (ready ? detail || t("ready") : t("notSetUp"));
+  /** The chosen service by its name, also when it is off. */
+  const smsStatus = (ready: boolean, id: string | null) => {
+    const off = smsOff.find((service) => service.id === id);
+    return off ? `${off.name} (${appT("off")})` : status(ready, smsApps?.find((candidate) => candidate.id === id)?.name);
+  };
   const { activeProvider: store = null, marketingProvider: marketing = null } = sms.data ?? {};
   // A chosen gateway that cannot send (its app is not installed, active or set up): say why, where to fix it.
   const storeStopped = store && !sms.data?.activeProviderConfigured ? sms.data?.activeProviderError : null;
@@ -621,8 +632,8 @@ export function SendingCard() {
                 label={t("sms")}
                 disabled={!canEditNotifications || !sms.data}
                 value={[
-                  status(isReady(rules.data.sms), smsName(store)),
-                  ...(!marketing ? [] : [marketing === store ? t("smsRowBoth") : t("smsRowMarketing", { state: status(sms.data!.marketingProviderConfigured, smsName(marketing)) })]),
+                  smsStatus(isReady(rules.data.sms), store),
+                  ...(!marketing ? [] : [marketing === store ? t("smsRowBoth") : t("smsRowMarketing", { state: smsStatus(sms.data!.marketingProviderConfigured, marketing) })]),
                 ].join(" · ")}
               />
             }

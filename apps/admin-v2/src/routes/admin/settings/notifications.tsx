@@ -9,6 +9,7 @@ import {
 } from "~/components/admin/settings/NotificationSettings";
 import { EmailSenders, loadEmailSenders } from "~/components/admin/settings/LateEmailSenders";
 import { AppKindCard } from "~/components/admin/settings/AppKindCard";
+import { emailStateOf, emailStateWord } from "~/components/admin/settings/email-state";
 import { BrowserNotificationsCard } from "~/components/admin/settings/BrowserNotificationsCard";
 import { notificationsSummary } from "~/components/admin/settings/notification-channel-policy";
 import { SettingsPage, SettingsSubPages } from "~/components/admin/settings/SettingsPage";
@@ -17,12 +18,14 @@ import { settingsPartOf } from "~/components/admin/settings/settings-cards";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { translate, useMessages } from "~/i18n";
 import { titleHead } from "~/i18n/page-titles";
+import { emailStateMessages } from "~/i18n/email-state";
 import { notificationsMessages } from "~/i18n/settings-notifications";
 import { settingsSubPageMessages, settingsSubPageSummaryMessages } from "~/i18n/settings-sub-pages";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { appProvidersQuery } from "~/lib/api-query-options/app-providers";
 import { customerRulesQuery, emailQuery, smsQuery } from "~/lib/api-query-options/settings-screens";
 import { RouteErrorComponent } from "~/lib/route-error";
+import { viewerHolds } from "~/lib/route-query-warming";
 import { webPushQuery } from "~/lib/web-push";
 
 // Notifications: messages to customers, alerts to staff, and the senders both
@@ -32,10 +35,11 @@ import { webPushQuery } from "~/lib/web-push";
 export const Route = createFileRoute("/admin/settings/notifications")({
   validateSearch: settingsPartSearch,
   loaderDeps: ({ search }) => ({ part: search.part }),
-  loader: async ({ context: { queryClient }, deps }) => {
+  loader: async ({ context: { queryClient, ...viewer }, deps }) => {
     const part = settingsPartOf("notifications", deps.part)?.key;
     await Promise.allSettled([
       queryClient.ensureQueryData(customerRulesQuery),
+      ...(!part && viewerHolds(viewer, ADMIN_PERMISSIONS.SETTINGS_GENERAL_VIEW) ? [queryClient.ensureQueryData(emailQuery)] : []),
       ...(part === "customerMessages" ? [queryClient.ensureQueryData(appProvidersQuery("push"))] : []),
       // "Notifications on this device": this staff member's devices.
       ...(part === "staffAlerts" ? [queryClient.ensureQueryData(webPushQuery)] : []),
@@ -96,7 +100,10 @@ function NotificationsPage() {
 function NotificationsList() {
   const t = useMessages(settingsSubPageSummaryMessages);
   const n = useMessages(notificationsMessages);
+  const e = useMessages(emailStateMessages);
   const rules = useQuery(customerRulesQuery).data;
+  // As the Email page says it: a sender nobody tried is not "Ready".
+  const email = useQuery({ ...emailQuery, enabled: useHasPermission(ADMIN_PERMISSIONS.SETTINGS_GENERAL_VIEW) }).data;
   const summary = rules ? notificationsSummary(rules) : null;
   const sender = (channel: "sms" | "whatsapp") =>
     t("channel", { channel: n(channel), state: n(summary!.senders[channel] ? "ready" : "notSetUp") });
@@ -109,7 +116,7 @@ function NotificationsList() {
         states={summary ? {
           customerMessages: t("customerMessages", { on: summary.customerOn, total: summary.customerTotal }),
           staffAlerts: `${t("staffAlerts", { on: summary.staffOn, total: summary.staffTotal })} · ${t("orderEmails", { count: summary.orderEmails })}`,
-          emailSenders: n(summary.senders.email ? "ready" : "notSetUp"),
+          ...(email ? { emailSenders: e(emailStateWord("store", emailStateOf(email.rows.store))) } : {}),
           sending: [sender("sms"), sender("whatsapp")].join(" · "),
         } : {}}
       />
