@@ -118,14 +118,15 @@ export async function readStoreLocales(db: Database): Promise<{ defaultLocale: s
  * presence), read in one round trip with the store's language. Without an
  * order, the store's language at the root.
  */
-export async function readOrderMessageScope(db: Database, orderId: string | null): Promise<BuyerMessageScope & { presence: string | null; storeLanguage: MessageLanguage }> {
+export async function readOrderMessageScope(db: Database, orderId: string | null): Promise<BuyerMessageScope & { presence: string | null; storeLanguage: MessageLanguage; storeCountry: string | null }> {
   const [languageRows, orderRows] = await safeBatch(db, [
     selectStoreLanguage(db),
     db.select({ presence: orders.presence }).from(orders).where(eq(orders.id, orderId ?? "")).limit(1),
   ]) as [StoreLanguageRow[], Array<{ presence: string | null }>];
   const storeLanguage = languageOf(languageRows);
   const presence = orderId ? orderRows[0]?.presence ?? null : null;
-  return { ...buyerMessageScope({ language: storeLanguage, reader: readerOf(languageRows) }, presence), presence, storeLanguage };
+  const reader = readerOf(languageRows);
+  return { ...buyerMessageScope({ language: storeLanguage, reader }, presence), presence, storeLanguage, storeCountry: reader.region };
 }
 
 /**
@@ -224,6 +225,16 @@ export async function resolveStoreIdentity(results: readonly unknown[], db?: Dat
 export async function readStoreIdentity(db: Database): Promise<StoreIdentity> {
   const statements = storeIdentityStatements(db);
   return resolveStoreIdentity(statements.length > 0 ? await safeBatch(db, statements) : [], db);
+}
+
+/**
+ * Who writes the store's papers (an invoice, a purchase order): its details,
+ * with the theme's logo where it chose none of its own for them, and the
+ * theme's colour.
+ */
+export async function readLetterhead(db: Database): Promise<{ business: BusinessInfo; accent: string | null }> {
+  const { business, logoUrl, accent } = await readStoreIdentity(db);
+  return { business: business.invoiceLogoUrl ? business : { ...business, invoiceLogoUrl: logoUrl ?? "" }, accent };
 }
 
 /** What an app is told of the store: its name and message language, not its logo or colours. One round trip. */

@@ -304,8 +304,8 @@ export function orderChargeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCo
     expect(JSON.stringify(message)).toContain("Cash on delivery fee");
     expect(JSON.stringify(message)).toContain("Gift box");
     const invoice = (await getInvoiceDocument(shop.db, placed.orderId))!;
-    const printed = JSON.stringify(renderPrintableInvoice(invoice, "Asia/Dhaka"));
-    expect(printed).toMatch(/Cash on delivery fee<\/span><span>[^<]*20[^<]*<\/span>.*Gift box<\/span><span>[^<]*100[^<]*<\/span>.*782/);
+    const printed = JSON.stringify(renderPrintableInvoice(invoice, { language: "en", timeZone: "Asia/Dhaka", country: "BD", phoneCountry: "BD" }));
+    expect(printed).toMatch(/Cash on delivery fee<\/dt><dd>[^<]*20[^<]*<\/dd>.*Gift box<\/dt><dd>[^<]*100[^<]*<\/dd>.*782/);
   });
 
   it("gives charges back with the whole order, by name, and never twice or with goods alone", async () => {

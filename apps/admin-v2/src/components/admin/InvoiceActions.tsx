@@ -14,31 +14,26 @@ import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
 export type IssuedInvoiceDocument = ApiResult<typeof postApiV1AdminOrdersByIdInvoice>;
 
 /**
- * Screen-only toolbar above the invoice: back, issue (a draft gets its number
- * once; retries reuse one key) and print. A missing business name is a
- * reminder here, never text inside the document.
+ * Screen-only toolbar above an order's paper: back, issue (a draft invoice
+ * gets its number once; retries reuse one key) and print. A missing business
+ * name is a reminder here, never text inside the document.
  */
 export function InvoiceActions({
   orderId,
-  issued,
   canIssue,
   businessNameMissing,
   expectedOrderVersion,
   onIssued,
-  packingSlip = false,
-  languageToggle = null,
+  links,
 }: {
   orderId: string;
-  issued: boolean;
-  /** Giving an invoice its number is a right of its own; printing is not. */
+  /** An invoice without a number, for staff who may give it one (a right of its own; printing is not). */
   canIssue: boolean;
   businessNameMissing: boolean;
   expectedOrderVersion: number;
   onIssued: (document: IssuedInvoiceDocument) => void;
-  /** The packing slip: printed as is, nothing to issue. */
-  packingSlip?: boolean;
-  /** The link to the other language's copy (`InvoiceCopyToggle`). */
-  languageToggle?: ReactNode;
+  /** To the paper's other copy and kind (`OrderPaperLinks`). */
+  links: ReactNode;
 }) {
   const t = useMessages(orderDetailMessages);
   // One operation key per issue until it succeeds: a retry never takes a second invoice number.
@@ -48,7 +43,6 @@ export function InvoiceActions({
       apiData(postApiV1AdminOrdersByIdInvoice({ path: { id: input.orderId }, body: { operationKey, expectedOrderVersion: input.expectedOrderVersion } })),
   });
   const issuing = command.isPending;
-  const offersIssue = canIssue && !issued && !packingSlip;
   const error = !command.error ? null : classifyAdminError(command.error) === "network" ? t("error.network") : getServerFnError(command.error);
   const issue = () => command.mutate({ orderId, expectedOrderVersion }, { onSuccess: (document) => onIssued(document) });
 
@@ -59,13 +53,13 @@ export function InvoiceActions({
           <Link to="/admin/orders/$orderId" params={{ orderId }}>{t("invoice.back")}</Link>
         </Button>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {offersIssue ? (
+          {canIssue ? (
             <Button variant="outline" onClick={() => void issue()} loading={issuing}>{t("invoice.issue")}</Button>
           ) : null}
-          {languageToggle}
+          {links}
           <Button onClick={() => window.print()}>{t("invoice.print")}</Button>
         </div>
-        {offersIssue ? <p className="w-full text-body text-muted-foreground">{t("invoice.issueHelp")}</p> : null}
+        {canIssue ? <p className="w-full text-body text-muted-foreground">{t("invoice.issueHelp")}</p> : null}
         <CommandKeyNotice notice={command.notice({ orderId })} target="order" />
         {error ? <p role="alert" className="w-full text-body text-destructive">{error}</p> : null}
         {businessNameMissing ? (

@@ -5,6 +5,7 @@ import {
 import { type BusinessInfo, normalizeBusinessEmail } from "../../settings";
 import type { CheckoutAttributeApp } from "@scalius/shared/plugins/checkout-attribute-text";
 import type { AddOnTotalRow } from "@scalius/shared/add-on-totals";
+import type { CashDuePlace } from "@scalius/shared/order-payment-methods";
 
 /**
  * How an invoice prints, kept from the day it was issued so that it is the same
@@ -206,6 +207,19 @@ interface InvoiceParcel {
   number: string | null;
 }
 
+/** An order's money on the day its paper is printed, in minor units of its currency. */
+export interface InvoicePaymentToday {
+  status: string | null;
+  /** What the store holds, less what it gave back. */
+  paidMinor: number;
+  /** What the buyer still owes (`orderDueMinor`). */
+  dueMinor: number;
+  /** Where that is paid in cash; null when it is not. */
+  duePlace: CashDuePlace | null;
+  /** The cash its rider takes, as a courier is told it (`cashAtDoorMinor`): on the packing slip and the parcel label. */
+  collectMinor: number;
+}
+
 export interface InvoiceDocument {
   status: "draft" | "issued";
   order: InvoiceOrderSnapshot;
@@ -227,6 +241,10 @@ export interface InvoiceDocument {
   returnedToRefund?: number;
   /** The order was cancelled or came back (live state, never frozen): the document says so, and that nothing is due. */
   orderClosedAs?: "cancelled" | "returned";
+  /** What the order's money is today (live): an invoice says what is paid and what is due on the day it is printed. */
+  payment?: InvoicePaymentToday;
+  /** The theme's colour of today, for the line under the letterhead. */
+  accent?: string | null;
   /** The buyer's note on the order, for the packing slip (live; an invoice does not print it). */
   deliveryNote?: string;
   /** Units refunded that never came back, by line (live): the packing slip leaves them out. */

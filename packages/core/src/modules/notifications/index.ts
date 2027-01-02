@@ -105,7 +105,7 @@ export {
   type WaitsOn,
 } from "./notifications.service";
 export { buyerLanguage, buyerLocaleSql, latestOrderPresenceSql } from "./buyer-language";
-export { buyerMessageScope, buyerStorefrontLink, messageLanguageOf, readOrderMessageScope, readStoreLocales, composeAuthOtpMessage, readStoreIdentity, readStoreName, readStoreNameAndLanguage, withRunStoreIdentity, type BuyerMessageScope } from "./store-messages";
+export { buyerMessageScope, buyerStorefrontLink, messageLanguageOf, readOrderMessageScope, readStoreLocales, composeAuthOtpMessage, readLetterhead, readStoreIdentity, readStoreName, readStoreNameAndLanguage, withRunStoreIdentity, type BuyerMessageScope } from "./store-messages";
 export { describeNotificationProviderBlock } from "./notification-provider-health";
 export {
   getNotificationTemplates,

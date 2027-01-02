@@ -21,7 +21,7 @@ import { orderMoneyAmounts, orderMoneySelection } from "../money";
 import { readOrderLineProperties } from "@scalius/shared/line-properties";
 import { buyerOrderAddOnTotals } from "@scalius/shared/add-on-folding";
 import { capAddOnDetails } from "@scalius/shared/add-on-document";
-import { buyerLineUnitPrice, foldBuyerOrderLines, orderLineOrder, readCheckoutAttributeApps, readOrderCharges, refundedMinorSql, returnedNotChargedMinorSql, returnOwedMinorSql } from "../../order-kernel";
+import { buyerLineUnitPrice, foldBuyerOrderLines, orderLineOrder, orderPaymentPlanStatusSql, readCheckoutAttributeApps, readOrderCharges, refundedMinorSql, returnedNotChargedMinorSql, returnOwedMinorSql } from "../../order-kernel";
 import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
 
 /**
@@ -54,6 +54,13 @@ export async function readInvoiceOrderToday(db: Database, orderId: string) {
       returnedMinor: returnedNotChargedMinorSql(),
       status: orders.status,
       notes: orders.notes,
+      paymentStatus: orders.paymentStatus,
+      paymentMethod: orders.paymentMethod,
+      paymentTermsDays: orders.paymentTermsDays,
+      paymentPlanStatus: orderPaymentPlanStatusSql(orderId),
+      currencyCode: orders.currencyCode,
+      shippingMethodKind: orders.shippingMethodKind,
+      requiresShipping: orders.requiresShipping,
     })
     .from(orders)
     .where(eq(orders.id, orderId))

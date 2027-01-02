@@ -1,7 +1,7 @@
 import { localeWidth } from "~/hooks/use-fit";
 import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Archive, Banknote, Blocks, CircleCheck, Download, MoreHorizontal, Package, Printer, Send, ShoppingBag, Truck } from "lucide-react";
+import { Archive, Banknote, Blocks, CircleCheck, Download, MoreHorizontal, Package, Printer, Send, ShoppingBag, Tag, Truck } from "lucide-react";
 import type { OrderListItem } from "@scalius/core/modules/orders/browser";
 import { Button } from "~/components/ui/button";
 import {
@@ -204,9 +204,9 @@ export function OrderList({
     else archive(selectedRows, clearAll);
   };
 
-  const printDocuments = (slip: boolean) => {
+  const printDocuments = (slip?: "1" | "label") => {
     const ids = selectedIds.slice(0, PRINT_LIMIT).join(",");
-    window.open(withDashboardBasePath(`/invoices?ids=${ids}${slip ? "&slip=1" : ""}`), "_blank", "noopener");
+    window.open(withDashboardBasePath(`/invoices?ids=${ids}${slip ? `&slip=${slip}` : ""}`), "_blank", "noopener");
   };
 
   const canArchiveSelection =
@@ -224,8 +224,9 @@ export function OrderList({
     onSelect: () => appActions.start(entry, selectedIds, clearAll),
   }));
   const moreActions = [
-    { key: "print", icon: Printer, label: t("printInvoices"), disabled: selectedIds.length > PRINT_LIMIT, hint: tickedOnly, onSelect: () => printDocuments(false) },
-    { key: "slips", icon: Package, label: t("printSlips"), disabled: selectedIds.length > PRINT_LIMIT, hint: tickedOnly, onSelect: () => printDocuments(true) },
+    { key: "print", icon: Printer, label: t("printInvoices"), disabled: selectedIds.length > PRINT_LIMIT, hint: tickedOnly, onSelect: () => printDocuments() },
+    { key: "slips", icon: Package, label: t("printSlips"), disabled: selectedIds.length > PRINT_LIMIT, hint: tickedOnly, onSelect: () => printDocuments("1") },
+    { key: "labels", icon: Tag, label: t("printLabels"), disabled: selectedIds.length > PRINT_LIMIT, hint: tickedOnly, onSelect: () => printDocuments("label") },
     orderActions.canExportOrders
       ? { key: "export", icon: Download, label: t("export"), disabled: false, hint: undefined, onSelect: () => exportDialog.setOpen(true) }
       : null,

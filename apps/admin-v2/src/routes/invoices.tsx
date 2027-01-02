@@ -1,19 +1,12 @@
-/* eslint-disable shadcn/no-inline-styles, shadcn/no-unknown-classes -- the invoices are white paper documents (screen and
-   print) that must not follow the dashboard theme, so they carry their own print stylesheet. */
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { getApiV1AdminOrdersByIdInvoice } from "@scalius/api-client/sdk";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { ErrorState } from "~/components/admin/states/ErrorState";
-import {
-  InvoiceSheet,
-  invoiceBusinessName,
-  sheetCss,
-  type InvoiceDocument,
-} from "~/components/admin/orderview/InvoiceSheet";
-import { LocaleScope, useLocale, useMessages } from "~/i18n";
-import { InvoiceCopyToggle, invoiceLanguage, invoiceReader } from "~/components/admin/invoice-copy-language";
-import { parseInvoiceCopy, type InvoiceCopySearch } from "~/components/admin/invoice-copy-search";
+import { lacksBusinessName, OrderPapers, type InvoiceDocument } from "~/components/admin/orderview/OrderPapers";
+import { OrderPaperLinks } from "~/components/admin/OrderPaperLinks";
+import { paperKindOf, parseOrderPaperSearch, type OrderPaperSearch } from "~/components/admin/order-paper-search";
+import { useMessages } from "~/i18n";
 import { orderInvoiceMessages as orderDetailMessages } from "~/i18n/order-invoice";
 import { apiData } from "~/lib/api";
 import { getAdminRouteContext } from "~/lib/admin-route-context";
@@ -41,11 +34,9 @@ async function loadInvoices(ids: readonly string[]): Promise<InvoiceDocument[]> 
 }
 
 export const Route = createFileRoute("/invoices")({
-  // `?slip=1`: packing slips (no prices). `?copy=staff`: every sheet in the staff member's language; otherwise each in its order's.
-  validateSearch: (search: Record<string, unknown>): { ids: string; slip?: "1" } & InvoiceCopySearch => ({
+  validateSearch: (search: Record<string, unknown>): { ids: string } & OrderPaperSearch => ({
     ids: parseInvoiceIds(search.ids).join(","),
-    ...(search.slip === "1" || search.slip === 1 ? { slip: "1" as const } : {}),
-    ...parseInvoiceCopy(search),
+    ...parseOrderPaperSearch(search),
   }),
   // Same sign-in gates as the admin shell; the invoice API enforces RBAC.
   beforeLoad: async () => invoicePageRights(await getAdminRouteContext()),
@@ -67,22 +58,19 @@ function InvoicesPage() {
   const documents = Route.useLoaderData();
   const search = Route.useSearch();
   const { canEditStore } = Route.useRouteContext();
-  const packingSlip = search.slip === "1";
-  const staffCopy = search.copy === "staff";
-  const dashboard = useLocale();
-  const businessNameMissing = canEditStore && documents.some((document) => !invoiceBusinessName(document));
+  const kind = paperKindOf(search);
+  const businessNameMissing = canEditStore && documents.some(lacksBusinessName);
 
   return (
-    <div className="invoice-page">
-      <style dangerouslySetInnerHTML={{ __html: sheetCss(packingSlip) }} />
+    <div className="min-h-svh bg-background print:min-h-0">
       <div className="sticky top-0 z-10 border-b bg-background print:hidden">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2 p-3">
           <Button variant="ghost" asChild>
             <Link to="/admin/orders">{t("backToOrders")}</Link>
           </Button>
-          <div className="flex items-center gap-2">
-            <p className="text-body text-muted-foreground">{t(packingSlip ? "invoice.slipCount" : "invoice.count", { count: documents.length })}</p>
-            <InvoiceCopyToggle staffCopy={staffCopy} buyerLanguages={documents.map((document) => document.buyerLanguage)} dashboard={dashboard} search={{ ids: search.ids, ...(packingSlip ? { slip: "1" as const } : {}) }} />
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <p className="text-body text-muted-foreground">{t(`invoice.count.${kind}`, { count: documents.length })}</p>
+            <OrderPaperLinks search={search} buyerLanguages={documents.map((document) => document.buyerLanguage)} />
             <Button onClick={() => window.print()} disabled={documents.length === 0}>{t("invoice.print")}</Button>
           </div>
           {businessNameMissing ? (
@@ -98,11 +86,7 @@ function InvoicesPage() {
       {documents.length === 0 ? (
         <p className="p-6 text-center text-body text-muted-foreground">{t("invoice.noneSelected")}</p>
       ) : (
-        documents.map((document) => (
-          <LocaleScope key={document.order.id} locale={invoiceLanguage(document.buyerLanguage, staffCopy, dashboard)} reader={invoiceReader(document, staffCopy)}>
-            <InvoiceSheet document={document} packingSlip={packingSlip} buyerCopy={!staffCopy && !packingSlip} />
-          </LocaleScope>
-        ))
+        <OrderPapers documents={documents} kind={kind} staffCopy={search.copy === "staff"} />
       )}
     </div>
   );

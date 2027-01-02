@@ -7,10 +7,12 @@ import {
   recordOrderEvent,
   getInvoiceDocument,
   issueInvoice,
+  MAX_PRINTABLE_INVOICE_BYTES,
   renderPrintableInvoice,
 } from "@scalius/core/modules/orders";
 import { readOrderMessageScope } from "@scalius/core/modules/notifications";
 import { isAppPaymentMethod } from "@scalius/core/modules/payments";
+import { CASH_DUE_PLACES } from "@scalius/shared/order-payment-methods";
 import { requestPaymentProviders } from "../../plugins/providers/payment";
 import { checkoutAttributeAppsSchema } from "../../schemas/checkout-attribute-apps";
 import { NotFoundError } from "../../utils/api-error";
@@ -157,6 +159,7 @@ const invoiceOrderSchema = z.object({
   appAnswers: z.record(z.string(), z.string()).optional(),
   attributeApps: checkoutAttributeAppsSchema.optional(),
   addOnRows: invoiceAddOnRowsSchema.optional(),
+  charges: z.array(z.object({ title: z.string(), amountMinor: z.number().int() })).optional().openapi({ description: "The charges apps added to the order (a cash fee, a gift box), each printed under its own title" }),
   taxExemption: z.object({ exemptionId: z.string().nullable() }).nullable().optional()
     .openapi({ description: "The buyer was tax-exempt when the order was priced (no tax charged), with their certificate or registration number; null when not, absent on invoices issued before exemptions were printed." }),
   createdAt: z.union([z.string(), z.number()]),
@@ -196,6 +199,14 @@ const invoiceDataSchema = z.object({
   returnedNotCharged: z.number().optional().openapi({ description: "What the items that came back before they were paid for were worth: no part of what the buyer pays" }),
   returnedToRefund: z.number().optional().openapi({ description: "What was paid for items that came back and is not given back yet" }),
   orderClosedAs: z.enum(["cancelled", "returned"]).optional().openapi({ description: "The order was cancelled or came back since; nothing unpaid on it is due" }),
+  payment: z.object({
+    status: z.string().nullable(),
+    paidMinor: z.number().int().openapi({ description: "What the store holds, less what it gave back" }),
+    dueMinor: z.number().int().openapi({ description: "What the buyer still owes" }),
+    duePlace: z.enum(CASH_DUE_PLACES).nullable().openapi({ description: "Where that is paid in cash; null when it is not" }),
+    collectMinor: z.number().int().openapi({ description: "The cash its rider takes, for the packing slip and the parcel label" }),
+  }).optional().openapi({ description: "What is paid and due on the order now, in minor units of its currency, also on an invoice issued before" }),
+  accent: z.string().nullable().optional().openapi({ description: "The theme's colour, for the line under the letterhead" }),
   deliveryNote: pii("address", z.string()).optional().openapi({ description: "The buyer's note on the order, for the packing slip" }),
   refundedUnits: z.array(z.object({ itemId: z.string(), quantity: z.number().int().positive() })).optional()
     .openapi({ description: "Units refunded that never came back, by line: the packing slip leaves them out" }),
@@ -274,7 +285,7 @@ const printInvoiceRoute = createRoute({
       mediaTypes: ["text/html"],
       disposition: "attachment",
       filenamePolicy: "content-disposition",
-      maxArtifactBytes: 65_536,
+      maxArtifactBytes: MAX_PRINTABLE_INVOICE_BYTES,
       delivery: "authenticated-handle",
     },
   },
@@ -302,8 +313,8 @@ const printInvoiceRoute = createRoute({
 
 /** What the buyer's invoice speaks (`readOrderMessageScope`): its words' language, and whose numbers it writes. */
 async function buyerOf(db: Parameters<typeof readOrderMessageScope>[0], orderId: string) {
-  const { language, reader } = await readOrderMessageScope(db, orderId);
-  return { buyerLanguage: language, buyerReader: reader };
+  const { language, reader, storeCountry } = await readOrderMessageScope(db, orderId);
+  return { buyer: { buyerLanguage: language, buyerReader: reader }, storeCountry };
 }
 
 /** The app's own name for its payment method: whoever prints the paper, with or without the payment settings right, reads the same. */
@@ -312,11 +323,17 @@ async function appMethodName(c: Parameters<typeof requestPaymentProviders>[0], m
   return (await requestPaymentProviders(c, method)).get(method)?.label ?? null;
 }
 
+/** The invoice as its page and its paper read it: with what the order is today. */
+async function invoiceAnswer(c: Parameters<typeof requestPaymentProviders>[0], id: string) {
+  const db = c.get("db");
+  const [document, { buyer }] = await Promise.all([getInvoiceDocument(db, id), buyerOf(db, id)]);
+  if (!document) throw new NotFoundError("Order not found");
+  return { ...document, ...buyer, paymentMethodName: await appMethodName(c, document.order.paymentMethod) };
+}
+
 app.openapi(getInvoiceRoute, async (c) => {
   const id = c.req.valid("param").id;
-  const [document, buyer] = await Promise.all([getInvoiceDocument(c.get("db"), id), buyerOf(c.get("db"), id)]);
-  if (!document) throw new NotFoundError("Order not found");
-  return ok(c, { ...document, ...buyer, paymentMethodName: await appMethodName(c, document.order.paymentMethod) });
+  return ok(c, await invoiceAnswer(c, id));
 });
 
 app.openapi(issueInvoiceRoute, async (c) => {
@@ -341,28 +358,32 @@ app.openapi(issueInvoiceRoute, async (c) => {
     actorId: actingStaffId,
     data: { number: document.invoiceNumber },
   });
-  const [buyer, paymentMethodName] = await Promise.all([
-    buyerOf(c.get("db"), c.req.valid("param").id),
-    appMethodName(c, document.order.paymentMethod),
-  ]);
-  return ok(c, { ...document, ...buyer, paymentMethodName });
+  return ok(c, await invoiceAnswer(c, c.req.valid("param").id));
 });
 
 app.openapi(printInvoiceRoute, async (c) => {
   const id = c.req.valid("param").id;
   const requested = c.req.valid("query").language;
-  const [document, buyer] = await Promise.all([getInvoiceDocument(c.get("db"), id), requested ? null : buyerOf(c.get("db"), id)]);
+  const [document, { buyer, storeCountry }] = await Promise.all([getInvoiceDocument(c.get("db"), id), buyerOf(c.get("db"), id)]);
   if (!document) throw new NotFoundError("Order not found");
   const basename = (document.invoiceNumber ?? `draft-${document.order.id}`)
     .replace(/[^a-zA-Z0-9._-]/g, "-")
     .slice(0, 100);
-  const artifact = renderPrintableInvoice(document, storeTimeZoneOf(c.env), requested ?? buyer?.buyerLanguage, buyer?.buyerReader, await appMethodName(c, document.order.paymentMethod));
+  const artifact = renderPrintableInvoice(document, {
+    // A staff copy names the items as the store does, and writes its numbers the store's way.
+    ...(requested ? { language: requested } : { language: buyer.buyerLanguage, numbers: buyer.buyerReader, buyerNames: true }),
+    timeZone: storeTimeZoneOf(c.env),
+    country: storeCountry,
+    phoneCountry: storeCountry,
+    paymentMethodName: await appMethodName(c, document.order.paymentMethod),
+  });
   const artifactBytes = new TextEncoder().encode(artifact).byteLength;
   return c.html(artifact, 200, {
     "Cache-Control": "private, no-store",
     "Content-Disposition": `attachment; filename="invoice-${basename}.html"`,
     "Content-Length": String(artifactBytes),
-    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+    // Its one picture is the store's own logo.
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src https: http:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
     "Referrer-Policy": "no-referrer",
     "X-Artifact-Bytes": String(artifactBytes),
     "X-Content-Type-Options": "nosniff",

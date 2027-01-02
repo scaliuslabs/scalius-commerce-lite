@@ -38,7 +38,7 @@ import { formatCurrencyAmount, formatOrderDate, formatOrderTimestamp } from "./f
 import type { CodAction } from "./CodDialogs";
 import { OperationalReadNotice } from "./OperationalReadNotice";
 import { paymentBadge, statusBadgeVariant } from "./status-badges";
-import { parcelCarrier } from "./order-shipment";
+import { parcelCarrier } from "@scalius/shared/shipment-state";
 import { resolveOrderPrimaryAction, type OrderActionRequest } from "./primary-action";
 import { isOffered, listedActions } from "./order-actions";
 import { giftCardTenderLines } from "./gift-card-tender-lines";

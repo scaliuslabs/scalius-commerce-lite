@@ -236,3 +236,9 @@ export const courierStatusKey = (code: string): string => code.trim().toLowerCas
 
 /** A code of the courier's system ("in_review", "Pickup_Failed"), not a sentence for a person. */
 export const isCourierCode = (words: string): boolean => /^[\p{L}\p{N}]+([._-][\p{L}\p{N}]+)*$/u.test(words.trim()) && /[._-]|^[a-z]/u.test(words.trim());
+
+/** Who carries a parcel: your rider's name, or the courier service; "" when nobody was named. */
+export function parcelCarrier(shipment: { providerType?: string | null; providerName?: string | null; courierName?: string | null } | null | undefined): string {
+  const name = shipment?.providerType === "manual" ? shipment.courierName : shipment?.providerName ?? shipment?.courierName;
+  return name?.trim() ?? "";
+}

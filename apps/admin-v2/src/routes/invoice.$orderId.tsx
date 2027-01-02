@@ -1,47 +1,33 @@
-/* eslint-disable shadcn/no-inline-styles, shadcn/no-unknown-classes -- the invoice is a
-   white paper document (screen and print) that must not follow the dashboard theme, so it
-   carries its own print stylesheet and class names. */
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { getApiV1AdminOrdersByIdInvoice } from "@scalius/api-client/sdk";
 import { formatOrderNumber } from "~/lib/order-number";
 import { ErrorState } from "~/components/admin/states/ErrorState";
 import { InvoiceActions } from "~/components/admin/InvoiceActions";
-import {
-  InvoiceSheet,
-  invoiceBusinessName,
-  sheetCss,
-  type InvoiceDocument,
-} from "~/components/admin/orderview/InvoiceSheet";
-import { LocaleScope, translate, useLocale, useMessages } from "~/i18n";
-import { InvoiceCopyToggle, invoiceLanguage, invoiceReader } from "~/components/admin/invoice-copy-language";
-import { parseInvoiceCopy, type InvoiceCopySearch } from "~/components/admin/invoice-copy-search";
+import { lacksBusinessName, OrderPapers, type InvoiceDocument } from "~/components/admin/orderview/OrderPapers";
+import { OrderPaperLinks } from "~/components/admin/OrderPaperLinks";
+import { paperKindOf, parseOrderPaperSearch } from "~/components/admin/order-paper-search";
+import { translate, useMessages } from "~/i18n";
 import { orderInvoiceMessages as orderDetailMessages } from "~/i18n/order-invoice";
 import { apiData } from "~/lib/api";
 import { getAdminRouteContext } from "~/lib/admin-route-context";
 import { invoicePageRights } from "~/lib/order-action-permissions";
 import { pageTitleMessages } from "~/i18n/page-titles";
 
+const PAPER_TITLES = { invoice: "invoice", slip: "packingSlip", label: "parcelLabel" } as const;
+
 export const Route = createFileRoute("/invoice/$orderId")({
-  // `?slip=1`: the packing slip (no prices) instead of the invoice.
-  // `?copy=staff`: the staff member's copy; otherwise the buyer's, in the order's language.
-  validateSearch: (search: Record<string, unknown>): { slip?: "1" } & InvoiceCopySearch => ({
-    ...(search.slip === "1" || search.slip === 1 ? { slip: "1" as const } : {}),
-    ...parseInvoiceCopy(search),
-  }),
+  validateSearch: parseOrderPaperSearch,
   // Same sign-in gates as the admin shell; the invoice API enforces RBAC.
   beforeLoad: async () => invoicePageRights(await getAdminRouteContext()),
   loader: ({ params }): Promise<InvoiceDocument> =>
     apiData(getApiV1AdminOrdersByIdInvoice({ path: { id: params.orderId } })),
-  head: ({ loaderData }) => ({
+  // The browser names a saved PDF by it.
+  head: ({ loaderData, match }) => ({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      {
-        title: loaderData
-          ? `${translate(pageTitleMessages, "invoice")} ${formatOrderNumber(loaderData.order.orderNumber, loaderData.order.id)} · Scalius`
-          : `${translate(pageTitleMessages, "invoice")} · Scalius`,
-      },
+      { title: [translate(pageTitleMessages, PAPER_TITLES[paperKindOf(match.search)]), loaderData && formatOrderNumber(loaderData.order.orderNumber, loaderData.order.id)].filter(Boolean).join(" ") + " · Scalius" },
     ],
   }),
   errorComponent: InvoiceError,
@@ -52,26 +38,19 @@ function InvoicePage() {
   const [document, setDocument] = useState<InvoiceDocument>(Route.useLoaderData());
   const search = Route.useSearch();
   const { canIssueInvoices, canEditStore } = Route.useRouteContext();
-  const packingSlip = search.slip === "1";
-  const staffCopy = search.copy === "staff";
-  const dashboard = useLocale();
+  const kind = paperKindOf(search);
 
   return (
-    <div className="invoice-page">
-      <style dangerouslySetInnerHTML={{ __html: sheetCss(packingSlip) }} />
+    <div className="min-h-svh bg-background print:min-h-0">
       <InvoiceActions
         orderId={document.order.id}
-        issued={document.status === "issued"}
-        canIssue={canIssueInvoices}
-        businessNameMissing={canEditStore && !invoiceBusinessName(document)}
+        canIssue={canIssueInvoices && document.status !== "issued" && kind === "invoice"}
+        businessNameMissing={canEditStore && lacksBusinessName(document)}
         expectedOrderVersion={document.orderVersion}
         onIssued={setDocument}
-        packingSlip={packingSlip}
-        languageToggle={<InvoiceCopyToggle staffCopy={staffCopy} buyerLanguages={[document.buyerLanguage]} dashboard={dashboard} search={packingSlip ? { slip: "1" } : {}} />}
+        links={<OrderPaperLinks search={search} buyerLanguages={[document.buyerLanguage]} />}
       />
-      <LocaleScope locale={invoiceLanguage(document.buyerLanguage, staffCopy, dashboard)} reader={invoiceReader(document, staffCopy)}>
-        <InvoiceSheet document={document} packingSlip={packingSlip} buyerCopy={!staffCopy && !packingSlip} />
-      </LocaleScope>
+      <OrderPapers documents={[document]} kind={kind} staffCopy={search.copy === "staff"} />
     </div>
   );
 }

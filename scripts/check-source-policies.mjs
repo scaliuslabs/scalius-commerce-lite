@@ -55,7 +55,7 @@ const FIXED_FALLBACK_ALLOW = {
   "packages/core/src/modules/tax/region-match.ts": "an order with no address at a store with no location: the tax setup's own documented last answer",
   "packages/core/src/modules/checkout/cart-validation.ts": "callers inside core that pass no currency; every request passes the shop's",
   "packages/core/src/modules/checkout/manual-order-apps.ts": "a branch on the country already read, not a fallback",
-  "packages/core/src/modules/orders/invoices/printable-artifact.ts": "invoices issued before orders held a currency (migration 0111) were all in taka",
+  "packages/core/src/modules/orders/invoices/order-paper.ts": "invoices issued before orders held a currency (migration 0111) were all in taka",
   "packages/core/src/modules/objects/records.ts": "a codec context for a record that holds no money field (one that does is refused without it)",
   "packages/core/src/modules/analytics/reports/agreement.history.ts": "a test's made-up history, never shipped",
   "packages/core/src/modules/analytics/reports/reports.fixture.ts": "a test fixture",

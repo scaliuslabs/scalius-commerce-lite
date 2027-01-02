@@ -3,7 +3,8 @@
 // in the order insert by every writer and read flat by every reader
 // (`shippingAddress` is the first line, as before).
 import { orders } from "@scalius/database/schema";
-import { formatAddressInline, type DisplayAddress } from "@scalius/shared/address";
+import { formatAddressInline } from "@scalius/shared/address";
+import { orderDisplayAddress } from "./billing-display";
 import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
 import { resolveAddressWithLocation, type AddressInput, type ResolvedAddress } from "../customers";
 import type { DeliveryHierarchyLocation } from "@scalius/shared/address";
@@ -129,25 +130,6 @@ export function buyerOrderShippingAddress(row: OrderShippingAddressFields): Omit
         cityName: row.cityName,
         zoneName: row.zoneName,
         areaName: row.areaName,
-    };
-}
-
-/** The snapshot as a display address (`formatAddressInline`). */
-export function orderDisplayAddress(fields: Partial<OrderShippingAddressFields>): DisplayAddress {
-    return {
-        countryCode: fields.shippingCountryCode ?? null,
-        line1: fields.shippingAddress ?? null,
-        line2: fields.shippingAddressLine2 ?? null,
-        dependentLocality: fields.shippingDependentLocality ?? null,
-        locality: fields.shippingLocality ?? null,
-        adminArea: fields.shippingAdminArea ?? null,
-        postalCode: fields.shippingPostalCode ?? null,
-        city: fields.city ?? null,
-        zone: fields.zone ?? null,
-        area: fields.area ?? null,
-        cityName: fields.cityName ?? null,
-        zoneName: fields.zoneName ?? null,
-        areaName: fields.areaName ?? null,
     };
 }
 
