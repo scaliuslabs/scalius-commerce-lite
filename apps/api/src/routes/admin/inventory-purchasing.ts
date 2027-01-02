@@ -9,6 +9,7 @@ import { adminRouter } from "./admin-router";
 import {
   archiveSupplier,
   buildPurchaseOrderCsv,
+  buildPurchaseOrderPaper,
   deletePurchaseOrder,
   deleteTransfer,
   listPurchaseOrders,
@@ -23,6 +24,11 @@ import { ok } from "../../utils/api-response";
 import { jsonResponse, paginationSchema, successEnvelope } from "../../schemas/responses";
 import { InventoryTransferDetailResource, presentCosts, PurchaseOrderDetailResource, supplierEnvelope, supplierResource, SupplierResource } from "./resources-inventory";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { readLetterhead } from "@scalius/core/modules/notifications";
+import type { Context } from "hono";
+import { baseLanguage } from "@scalius/shared/locale-format";
+import { staffLanguage } from "../../plugins/providers/runtime";
+import { storeTimeZoneOf } from "../../utils/store-time-zone";
 
 const TAG = "Admin - Inventory";
 const idParam = z.object({ id: z.string().trim().min(1).max(100) });
@@ -126,27 +132,43 @@ adminPurchaseOrderRoutes.openapi(createRoute({
   agent: {
     batch: "forbidden",
     artifact: {
-      mediaTypes: ["text/csv"],
+      mediaTypes: ["text/csv", "text/html"],
       disposition: "attachment",
       filenamePolicy: "content-disposition",
       maxArtifactBytes: 1024 * 1024,
       delivery: "authenticated-handle",
     },
   },
-  when: "Use when downloading a purchase order as CSV.",
+  when: "Use when downloading a purchase order as CSV, or printing it for the supplier (format html).",
   tags: [TAG],
-  summary: "Download a purchase order as CSV",
-  request: { params: idParam },
-  responses: { 200: { description: "Purchase order CSV attachment", content: { "text/csv": { schema: z.string() } } } },
+  summary: "Download a purchase order as CSV or as the paper for its supplier",
+  request: {
+    params: idParam,
+    query: z.object({
+      format: z.enum(["csv", "html"]).optional().openapi({ description: "csv (default) for a spreadsheet; html for the letter to the supplier, under the store's letterhead and with where to deliver, without the staff's notes" }),
+    }),
+  },
+  responses: { 200: { description: "Purchase order CSV or printable HTML", content: { "text/csv": { schema: z.string() }, "text/html": { schema: z.string() } } } },
   onlyErrors: [404],
 }), async (c) => {
-  const artifact = await buildPurchaseOrderCsv(c.get("db"), c.req.valid("param").id);
+  const db = c.get("db");
+  const { id } = c.req.valid("param");
+  const artifact = c.req.valid("query").format === "html" ? await purchaseOrderPaper(c, id) : await buildPurchaseOrderCsv(db, id);
+  // Its one picture is the store's own logo.
+  if (artifact.contentType.startsWith("text/html")) c.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src https: http:");
   c.header("Content-Type", artifact.contentType);
   c.header("Content-Disposition", `attachment; filename="${artifact.filename}"`);
   c.header("Content-Length", String(artifact.byteLength));
   c.header("X-Content-Type-Options", "nosniff");
   return c.body(artifact.body);
 });
+
+/** The letter to the supplier, in the staff member's language, under the store's letterhead. */
+async function purchaseOrderPaper(c: Context<{ Bindings: Env }>, id: string) {
+  const db = c.get("db");
+  const { business, accent, country } = await readLetterhead(db);
+  return buildPurchaseOrderPaper(db, id, { letterhead: business, accent, language: baseLanguage(staffLanguage(c.req.raw)) === "bn" ? "bn" : "en", country, timeZone: storeTimeZoneOf(c.env) });
+}
 
 // ─── Transfers ──────────────────────────────────────────────────────────
 

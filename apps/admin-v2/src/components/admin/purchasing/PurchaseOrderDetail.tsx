@@ -10,7 +10,6 @@ import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { useActorText } from "~/components/admin/shared/ActorName";
 import { typedActor } from "~/lib/actor";
-import { useStoreIdentity } from "~/components/admin/layout/store-identity";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import {
@@ -33,7 +32,7 @@ import { Progress } from "~/components/ui/progress";
 import { Textarea } from "~/components/ui/textarea";
 import { useRecordDialog } from "~/hooks/use-record-dialog";
 import { useCatalogActionPermissions } from "~/hooks/use-catalog-action-permissions";
-import { formatNumber, useLocale, useMessages } from "~/i18n";
+import { formatNumber, useMessages } from "~/i18n";
 import { purchasingMessages } from "~/i18n/purchasing";
 import { resourceMessages } from "~/i18n/resource";
 import {
@@ -44,8 +43,7 @@ import {
 } from "~/lib/api-query-options/purchasing";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { extraCostsBody, extraCostsOf, extraCostValid } from "./purchase-order-draft";
-import { downloadPurchaseOrderCsv } from "./purchase-order-export";
-import { printPurchaseOrder } from "./PurchaseOrderPrint";
+import { downloadPurchaseOrderCsv, printPurchaseOrder } from "./purchase-order-export";
 import { formatDay, formatMoment, lineName } from "./purchasing-format";
 import { isOpenPurchaseOrder, purchaseOrderArrival, PurchaseOrderStatusBadge, receivedText } from "./purchasing-status";
 import { CostInput } from "~/components/admin/shared/MoneyInput";
@@ -70,15 +68,13 @@ export function PurchaseOrderDetail({ order, onReload }: { order: PurchaseOrder;
   const t = useMessages(purchasingMessages);
   const { inventory: { canManageOperations: canEdit, canDraftPurchaseOrders, canViewCosts } } = useCatalogActionPermissions();
   const money = usePurchaseMoney(order.currency);
-  const locale = useLocale();
-  const store = useStoreIdentity();
   const unitsText = useUnitsText();
   const status = usePurchaseOrderStatus();
   const [dialog, setDialog] = useState<DialogName>(null);
   const [detailsSession, setDetailsSession] = useState(0);
   const { clear, fail, banner } = useDocumentProblem("purchase-order", onReload);
   const problem = banner(t("purchaseOrderFailed"));
-  const [exporting, setExporting] = useState(false);
+  const [making, setMaking] = useState(false);
   const open = isOpenPurchaseOrder(order.status);
   const cancellable = canEdit && (open || order.status === "draft");
   // Part of it arrived: only the rest is called off, and the order was received.
@@ -89,21 +85,16 @@ export function PurchaseOrderDetail({ order, onReload }: { order: PurchaseOrder;
   const arrived = receivedText(t, "receivedProgress", arrival);
   const progress = order.quantity > 0 ? Math.round((arrival.received / order.quantity) * 100) : 0;
 
-  const exportCsv = async () => {
-    if (exporting) return;
-    setExporting(true);
+  const make = async (copy: (order: PurchaseOrder) => Promise<void>, failed: "exportFailed" | "printFailed") => {
+    if (making) return;
+    setMaking(true);
     try {
-      await downloadPurchaseOrderCsv(order);
+      await copy(order);
     } catch {
-      toast.error(t("exportFailed"));
+      toast.error(t(failed));
     } finally {
-      setExporting(false);
+      setMaking(false);
     }
-  };
-
-  const print = () => {
-    const printed = printPurchaseOrder({ order, storeName: store.name || store.host, t, money, lang: locale });
-    if (!printed) toast.error(t("popupBlocked"));
   };
 
   const cancel = () => {
@@ -147,7 +138,7 @@ export function PurchaseOrderDetail({ order, onReload }: { order: PurchaseOrder;
             {canViewCosts || cancellable ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button type="button" variant="outline" loading={exporting}>
+                  <Button type="button" variant="outline" loading={making}>
                     {t("moreActions")}
                     <ChevronDown />
                   </Button>
@@ -155,11 +146,11 @@ export function PurchaseOrderDetail({ order, onReload }: { order: PurchaseOrder;
                 <DropdownMenuContent align="end">
                   {canViewCosts ? (
                     <>
-                      <DropdownMenuItem onSelect={print}>
+                      <DropdownMenuItem onSelect={() => void make(printPurchaseOrder, "printFailed")}>
                         <Printer />
                         {t("print")}
                       </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => void exportCsv()}>
+                      <DropdownMenuItem onSelect={() => void make(downloadPurchaseOrderCsv, "exportFailed")}>
                         <Download />
                         {t("exportCsv")}
                       </DropdownMenuItem>

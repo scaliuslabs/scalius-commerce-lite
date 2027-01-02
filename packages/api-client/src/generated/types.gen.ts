@@ -58954,7 +58954,12 @@ export type GetApiV1AdminInventoryPurchaseOrdersByIdExportData = {
     path: {
         id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * csv (default) for a spreadsheet; html for the letter to the supplier, under the store's letterhead and with where to deliver, without the staff's notes
+         */
+        format?: 'csv' | 'html';
+    };
     url: '/api/v1/admin/inventory/purchase-orders/{id}/export';
 };
 
@@ -58969,7 +58974,7 @@ export type GetApiV1AdminInventoryPurchaseOrdersByIdExportError = GetApiV1AdminI
 
 export type GetApiV1AdminInventoryPurchaseOrdersByIdExportResponses = {
     /**
-     * Purchase order CSV attachment
+     * Purchase order CSV or printable HTML
      */
     200: string;
 };

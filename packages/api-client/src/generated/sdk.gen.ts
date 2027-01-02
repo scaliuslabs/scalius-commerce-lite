@@ -5157,7 +5157,7 @@ export const getApiV1AdminInventoryPurchaseOrders = <ThrowOnError extends boolea
 export const deleteApiV1AdminInventoryPurchaseOrdersById = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminInventoryPurchaseOrdersByIdData, ThrowOnError>): RequestResult<DeleteApiV1AdminInventoryPurchaseOrdersByIdResponses, DeleteApiV1AdminInventoryPurchaseOrdersByIdErrors, ThrowOnError> => (options.client ?? client).delete<DeleteApiV1AdminInventoryPurchaseOrdersByIdResponses, DeleteApiV1AdminInventoryPurchaseOrdersByIdErrors, ThrowOnError>({ url: '/api/v1/admin/inventory/purchase-orders/{id}', ...options });
 
 /**
- * Download a purchase order as CSV
+ * Download a purchase order as CSV or as the paper for its supplier
  */
 export const getApiV1AdminInventoryPurchaseOrdersByIdExport = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminInventoryPurchaseOrdersByIdExportData, ThrowOnError>): RequestResult<GetApiV1AdminInventoryPurchaseOrdersByIdExportResponses, GetApiV1AdminInventoryPurchaseOrdersByIdExportErrors, ThrowOnError> => (options.client ?? client).get<GetApiV1AdminInventoryPurchaseOrdersByIdExportResponses, GetApiV1AdminInventoryPurchaseOrdersByIdExportErrors, ThrowOnError>({ url: '/api/v1/admin/inventory/purchase-orders/{id}/export', ...options });
 

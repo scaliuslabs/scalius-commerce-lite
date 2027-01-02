@@ -53,6 +53,7 @@ export * from "./stock-commands";
 export * from "./unit-costs";
 export * from "./suppliers";
 export * from "./purchase-orders";
+export * from "./purchase-order-paper";
 export * from "./transfers";
 export * from "./inventory-insights";
 export * from "./locations";

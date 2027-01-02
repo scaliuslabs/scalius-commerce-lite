@@ -229,12 +229,12 @@ export async function readStoreIdentity(db: Database): Promise<StoreIdentity> {
 
 /**
  * Who writes the store's papers (an invoice, a purchase order): its details,
- * with the theme's logo where it chose none of its own for them, and the
- * theme's colour.
+ * with the theme's logo where it chose none of its own for them, the theme's
+ * colour, and the country whose dates and digits it writes.
  */
-export async function readLetterhead(db: Database): Promise<{ business: BusinessInfo; accent: string | null }> {
-  const { business, logoUrl, accent } = await readStoreIdentity(db);
-  return { business: business.invoiceLogoUrl ? business : { ...business, invoiceLogoUrl: logoUrl ?? "" }, accent };
+export async function readLetterhead(db: Database): Promise<{ business: BusinessInfo; accent: string | null; country: string | null }> {
+  const { business, logoUrl, accent, reader } = await readStoreIdentity(db);
+  return { business: business.invoiceLogoUrl ? business : { ...business, invoiceLogoUrl: logoUrl ?? "" }, accent, country: reader.region };
 }
 
 /** What an app is told of the store: its name and message language, not its logo or colours. One round trip. */
