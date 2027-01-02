@@ -34,6 +34,7 @@ export function OrderPapers({ documents, kind, staffCopy }: {
   }, documents.length > 1 ? `o${index}` : undefined));
   return (
     <>
+      {/* eslint-disable-next-line shadcn/no-inline-styles -- the paper's own sheet: it prints alike here and as a file, so none of the dashboard's classes may draw it. */}
       <style dangerouslySetInnerHTML={{ __html: [PAPER_CSS, orderPaperCss(kind), ...papers.map((paper) => paper.css)].join("") }} />
       <div className="space-y-6 py-6 print:space-y-0 print:p-0" dangerouslySetInnerHTML={{ __html: papers.map((paper) => paper.html).join("") }} />
     </>

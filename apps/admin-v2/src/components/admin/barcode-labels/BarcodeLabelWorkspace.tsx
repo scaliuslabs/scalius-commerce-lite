@@ -15,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog";
+import { Field } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { NumberInput } from "~/components/ui/number-input";
 import { Label } from "~/components/ui/label";
@@ -411,14 +412,13 @@ export function BarcodeLabelWorkspace({
               {presetId === "own" ? (
                 <div className="grid grid-cols-2 gap-3">
                   {(["widthMm", "heightMm"] as const).map((side) => (
-                    <div key={side} className="space-y-2">
-                      <Label htmlFor={`label-own-${side}`}>{t(side === "widthMm" ? "ownWidth" : "ownHeight")}</Label>
+                    <Field key={side} id={`label-own-${side}`} label={t(side === "widthMm" ? "ownWidth" : "ownHeight")}>
                       <NumberInput
                         id={`label-own-${side}`}
                         value={own[side]}
                         onValueChange={(value) => setPreferences((current) => ({ ...current, own: { ...current.own, [side]: value || 0 } }))}
                       />
-                    </div>
+                    </Field>
                   ))}
                 </div>
               ) : null}

@@ -14,7 +14,7 @@ import {
   PaymentRecordStatus,
 } from "@scalius/database/schema";
 import { fromMinor } from "@scalius/shared/money";
-import type { InvoiceOrderSnapshot } from "./snapshot";
+import type { InvoiceOrderSnapshot } from "./document";
 import { listOrderDiscountLines } from "../../promotions";
 import { setAsideRowSql } from "../../payments";
 import { orderMoneyAmounts, orderMoneySelection } from "../money";
