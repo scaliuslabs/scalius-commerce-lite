@@ -10,6 +10,9 @@ export const Route = createFileRoute("/auth/forgot-password")({
     if (session) {
       const destination = dashboardSignInDestination(session);
       if (destination !== "/auth/forgot-password") throw redirect({ to: destination });
+    } else if (signIn.localLoginDisabled) {
+      // A password opens nothing here: the sign-in page has what does.
+      throw redirect({ to: "/auth/login" });
     }
     return { signedInEmail: session?.user.email, service: signIn.service };
   },

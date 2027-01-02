@@ -119,6 +119,7 @@ pnpm auth:handoff-token \
 Somebody who comes by your service has one password, and it is with you. Somebody the store invited under Settings > Team has a password of the store. The sign-in page offers both and says which is whose.
 
 - While the handoff is enabled, nobody whose only way in is your service gets a password in the store. "Forgot password?" answers everybody alike, and mails them how they get in, with a button to `signInUrl`.
+- A store that nobody has opened yet shows the button too, with a `signInUrl`, instead of the form for the first admin.
 - **My account** says that their password and two-step verification are with you, and links to the front page of `signInUrl`'s site. Let people change both there.
 - Once the handoff is disabled, "Forgot password?" mails them a link like everybody: it is how they get in when a store moves away.
 

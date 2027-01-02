@@ -169,11 +169,16 @@ export async function adminRouteGuard(): Promise<AdminRouteContext> {
 /**
  * The sign-in page: setup first, then send signed-in users onward. When the
  * server says someone else ended this browser's session, the page says why
- * (the reason comes from the session read, never from the URL).
+ * (the reason comes from the session read, never from the URL). A store nobody
+ * has opened yet belongs to who comes by its sign-in service, where it has
+ * one: its owner meets that button, not a form that asks for a setup key.
  */
 export async function loginPageGuard(next?: string) {
   const { adminExists, signIn, session, signedOut } = await readDashboardSession();
-  if (!adminExists) throw redirect({ to: "/auth/setup" });
+  if (!adminExists) {
+    if (!signIn.service?.signInUrl) throw redirect({ to: "/auth/setup" });
+    return { signIn: { ...signIn, localLoginDisabled: true }, signedOut };
+  }
   if (session) throw signedInRedirect(session, next);
   return { signIn, signedOut };
 }
