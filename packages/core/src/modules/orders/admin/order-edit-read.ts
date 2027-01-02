@@ -12,7 +12,7 @@ import { readOrderLineBundle } from "@scalius/shared/line-properties";
 import { NotFoundError } from "../../../errors";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import {
-    discountPartsOf, discountPartStatements, isPastOrderSql, loweredUnitsSql, selectOrderCharges, unitsLeftSql, type DiscountPart, type SelectedOrderCharge,
+    discountPartsOf, discountPartStatements, isPastOrderSql, loweredUnitsSql, orderLineOrder, selectOrderCharges, unitsLeftSql, type DiscountPart, type SelectedOrderCharge,
 } from "../../order-kernel";
 import { openProviderSessionCondition, paymentLedgerTotalsSql, type PaymentLedgerTotals } from "../../payments";
 import type { TaxComponentSnapshot } from "../../tax";
@@ -127,7 +127,7 @@ export async function readEditableOrder(db: Database, orderId: string): Promise<
             tracksNow: sql<number>`COALESCE((SELECT ${qualifiedColumn(productVariants.trackInventory)} FROM ${productVariants} WHERE ${qualifiedColumn(productVariants.id)} = ${qualifiedColumn(orderItems.variantId)}), 0)`.mapWith(Number),
             taxClassId: orderItemTaxSnapshots.taxClassId, taxClassName: orderItemTaxSnapshots.taxClassName, taxRegionId: orderItemTaxSnapshots.taxRegionId, taxCountryCode: orderItemTaxSnapshots.countryCode, rates: orderItemTaxSnapshots.rateSnapshot,
         }).from(orderItems).leftJoin(orderItemTaxSnapshots, eq(orderItemTaxSnapshots.orderItemId, orderItems.id))
-            .where(eq(orderItems.orderId, orderId)).orderBy(asc(orderItems.createdAt), asc(orderItems.id)),
+            .where(eq(orderItems.orderId, orderId)).orderBy(...orderLineOrder()),
         db.select({
             providerId: orderTaxSnapshots.providerId, providerCalculationId: orderTaxSnapshots.providerCalculationId, addressSource: orderTaxSnapshots.addressSource,
             taxExempt: orderTaxSnapshots.taxExempt, taxExemptionId: orderTaxSnapshots.taxExemptionId, pricesIncludeTax: orderTaxSnapshots.pricesIncludeTax,

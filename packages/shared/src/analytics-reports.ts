@@ -46,6 +46,8 @@ export interface AnalyticsReportDefinition {
   period: "range" | "snapshot";
   /** Rows are time buckets (day, week or month). */
   granularity?: true;
+  /** The column a report by time draws above its table. */
+  chart?: string;
   columns: readonly AnalyticsColumn[];
   defaultSort: { key: string; direction: "asc" | "desc" };
   /** Rows name customers: also needs the "View customers" permission. */
@@ -97,6 +99,7 @@ export const ANALYTICS_REPORTS = [
     category: "sales",
     period: "range",
     granularity: true,
+    chart: "total_sales",
     columns: [{ key: "period", type: "date" }, ...ORDER_SALES_COLUMNS, count("net_items_sold")],
     defaultSort: byPeriod,
   },
@@ -212,6 +215,7 @@ export const ANALYTICS_REPORTS = [
     category: "customers",
     period: "range",
     granularity: true,
+    chart: "customers",
     columns: [
       { key: "period", type: "date" },
       { key: "customers", type: "count" },
@@ -347,6 +351,7 @@ export const ANALYTICS_REPORTS = [
     category: "operations",
     period: "range",
     granularity: true,
+    chart: "abandoned_checkouts",
     columns: [
       { key: "period", type: "date" },
       count("abandoned_checkouts"),
@@ -396,8 +401,8 @@ export function analyticsReport(id: AnalyticsReportId): AnalyticsReportDefinitio
   return REPORTS_BY_ID.get(id)!;
 }
 
-/** Report rows per page, and the deepest row a page or export may reach. */
-export const ANALYTICS_REPORT_MAX_PAGE_SIZE = 100;
+/** Report rows per page (every week of the longest range fits: two years and a day touch 106), and the deepest row a page or export may reach. */
+export const ANALYTICS_REPORT_MAX_PAGE_SIZE = 106;
 export const ANALYTICS_REPORT_MAX_ROWS = 10_000;
 
 /** Values of the enum vocabularies, for validation and wording completeness tests. */

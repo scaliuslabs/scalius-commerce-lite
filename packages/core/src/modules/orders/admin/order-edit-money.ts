@@ -3,12 +3,11 @@
 // cash record and the payment page left open. The items edit and the delivery
 // charge of a moved address both write their money through here.
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { nanoid } from "nanoid";
 import { buildBatchGuard, type Database } from "@scalius/database/client";
 import { codTracking, deliveryShipments, orderCharges, orders, orderTaxSnapshots, paymentPlans, PaymentPlanStatus } from "@scalius/database/schema";
 import { COD_MACHINE } from "@scalius/shared/order-state";
 import { takesCashAtDoor } from "@scalius/shared/order-payment-methods";
-import { markMoneyOwedBack, planStatusInForce } from "../../order-kernel";
+import { markMoneyOwedBack, newOrderLineId, planStatusInForce } from "../../order-kernel";
 import { BUILT_IN_PAYMENT_PROVIDERS, createCODTrackingInsertValues, lateMoneyUsedStatement, ledgerTotalsCondition, replaceRefundsByEdit, requestSessionCancelStatement } from "../../payments";
 import { changedTaxDocumentStatements, type TaxComponentSnapshot } from "../../tax";
 import { changedOrderMoney, lineGrossMinor, type ChangedOrderMoney, type OrderPriceMode } from "./changed-order-money";
@@ -53,7 +52,7 @@ export const asLines = (lines: readonly NamedLine[]) => lines.flatMap((line) => 
 
 export async function orderComesTo(db: Database, plan: PlannedMoney): Promise<OrderComesTo> {
     const { order, order: { row, ledger }, planned, mode: { pricesIncludeTax } } = plan;
-    const lines = planned.lines.map((line): NamedLine => ({ ...line, id: line.was?.id ?? `item_${nanoid()}` }));
+    const lines = planned.lines.map((line, position): NamedLine => ({ ...line, id: line.was?.id ?? newOrderLineId(position) }));
     const amounts = { ...planned.amounts, pricesIncludeTax };
     // The total follows from the amounts alone; what of the order's money counts on it is then asked of that total.
     const { totalAmountMinor } = changedOrderMoney(row, amounts, ledger).columns;

@@ -4,11 +4,11 @@ import { hasAppPaymentMethod, useAppPaymentMethodNames } from "~/hooks/use-app-p
 import { Download, Info, Printer } from "lucide-react";
 import { toast } from "~/lib/toast";
 import { cn } from "@scalius/shared/utils";
-import { analyticsReport, type AnalyticsColumn, type AnalyticsReportId } from "@scalius/shared/analytics-reports";
+import { analyticsReport, ANALYTICS_REPORT_MAX_PAGE_SIZE, type AnalyticsColumn, type AnalyticsReportId } from "@scalius/shared/analytics-reports";
 import type { AnalyticsGranularity } from "@scalius/shared/analytics-period";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
-import { Card, CardHeader } from "~/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Skeleton } from "~/components/ui/skeleton";
 import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
@@ -20,8 +20,9 @@ import { AnalyticsToolbar } from "./AnalyticsToolbar";
 import { ReportTable } from "./ReportTable";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { useHasPermission } from "~/contexts/PermissionContext";
-import { downloadReportExport } from "./report-export";
-import { formatRangeLabel } from "./analytics-format";
+import { downloadReportExport, printReport } from "./report-export";
+import { formatBucketLabel, formatRangeLabel, formatReportCell } from "./analytics-format";
+import { SalesTrendChart } from "./SalesTrendChart";
 import type { AnalyticsSelection } from "./analytics-selection";
 
 const REPORT_PAGE_SIZE = 50;
@@ -33,9 +34,11 @@ export interface ReportView {
 }
 
 /**
- * One report: its date range (and grouping for time reports), the table
- * sorted and paged by the server, totals, Export (the whole report as CSV,
- * up to 10,000 rows) and Print.
+ * One report: its date range, the table sorted and paged by the server,
+ * totals, Export (the whole report as CSV, up to 10,000 rows) and Print (the
+ * whole report as a paper the server makes, `printReport`). A report by time
+ * is read whole: a chart of every day, week or month over a table of those
+ * that had something.
  */
 export function ReportPage({
   reportId,
@@ -59,16 +62,17 @@ export function ReportPage({
   const { fmt } = useCurrency();
   const definition = analyticsReport(reportId);
   const ranged = definition.period === "range";
-  // A file that names buyers needs the right to take customers away.
+  // A file or a paper that names buyers needs the right to take customers away.
   const canExportCustomers = useHasPermission(PERMISSIONS.CUSTOMERS_EXPORT);
-  const [exporting, setExporting] = useState(false);
+  const mayTakeAway = canExportCustomers || !definition.requiresCustomerAccess;
+  const [making, setMaking] = useState<"file" | "paper" | null>(null);
   const query = {
     ...(ranged ? { from: selection.from, to: selection.to } : {}),
     ...(definition.granularity ? { granularity } : {}),
     ...(view.sort ? { sort: view.sort } : {}),
     ...(view.direction ? { direction: view.direction } : {}),
     page: view.page ?? 1,
-    pageSize: REPORT_PAGE_SIZE,
+    pageSize: definition.granularity ? ANALYTICS_REPORT_MAX_PAGE_SIZE : REPORT_PAGE_SIZE,
   };
   const report = useQuery(analyticsReportQueryOptions(reportId, query));
   // A different report's last page is never shown in place of this one.
@@ -80,23 +84,42 @@ export function ReportPage({
   ));
   const title = t(`report.${reportId}` as AnalyticsMessageKey);
 
+  // The report as it stands on the screen: its days, grouping and order.
+  const shown = {
+    ...(ranged ? { from: selection.from, to: selection.to } : {}),
+    ...(definition.granularity ? { granularity } : {}),
+    sort: data?.sort.key ?? view.sort,
+    direction: data?.sort.direction ?? view.direction,
+  };
   const exportCsv = async () => {
-    setExporting(true);
+    setMaking("file");
     try {
-      const result = await downloadReportExport(reportId, {
-        ...(ranged ? { from: selection.from, to: selection.to } : {}),
-        ...(definition.granularity ? { granularity } : {}),
-        sort: data?.sort.key ?? view.sort,
-        direction: data?.sort.direction ?? view.direction,
-      });
+      const result = await downloadReportExport(reportId, shown);
       if (result.limited && result.rowCount !== null) toast.success(t("exportLimited", { count: result.rowCount }));
       else toast.success(t("exported"));
     } catch {
       toast.error(t("exportFailed"));
     } finally {
-      setExporting(false);
+      setMaking(null);
     }
   };
+  const print = async () => {
+    setMaking("paper");
+    try {
+      await printReport(reportId, shown);
+    } catch {
+      toast.error(t("printFailed"));
+    } finally {
+      setMaking(null);
+    }
+  };
+
+  // Every day, week or month in its order, also those with nothing: a gap is seen.
+  const chart = definition.columns.find((column) => column.key === definition.chart);
+  const points = !chart || !data?.granularity ? [] : data.rows
+    .map((row) => ({ key: String(row.values.period), current: Number(row.values[chart.key] ?? 0) }))
+    .sort((left, right) => left.key.localeCompare(right.key))
+    .map((point) => ({ ...point, label: formatBucketLabel(point.key, data.granularity!), previous: null, previousLabel: null }));
 
   const forbidden = report.error instanceof AdminApiResponseError && report.error.status === 403;
 
@@ -105,21 +128,15 @@ export function ReportPage({
       <PageHeader
         title={title}
         backTo="/admin/analytics/reports"
-        meta={(
-          <>
-            {t(`report.${reportId}.description` as AnalyticsMessageKey)}
-            {" "}
-            <span className="hidden print:inline">{ranged ? formatRangeLabel(selection) : t("snapshot")}</span>
-          </>
-        )}
-        actions={(
-          <Button variant="outline" onClick={() => window.print()} className="print:hidden">
+        meta={t(`report.${reportId}.description` as AnalyticsMessageKey)}
+        actions={mayTakeAway ? (
+          <Button variant="outline" onClick={() => void print()} loading={making === "paper"} disabled={!data}>
             <Printer className="size-4" aria-hidden />
             {t("print")}
           </Button>
-        )}
-        primaryAction={definition.requiresCustomerAccess && !canExportCustomers ? null : (
-          <Button onClick={() => void exportCsv()} loading={exporting} disabled={!data} className="print:hidden">
+        ) : null}
+        primaryAction={!mayTakeAway ? null : (
+          <Button onClick={() => void exportCsv()} loading={making === "file"} disabled={!data}>
             <Download className="size-4" aria-hidden />
             {t("export")}
           </Button>
@@ -163,7 +180,21 @@ export function ReportPage({
       ) : !data ? (
         <Skeleton className="h-96" />
       ) : (
-        <div className={cn(report.isFetching && "opacity-70")} aria-busy={report.isFetching}>
+        <div className={cn("space-y-4", report.isFetching && "opacity-70")} aria-busy={report.isFetching}>
+          {chart && points.length > 1 ? (
+            <Card>
+              <CardHeader><CardTitle>{t(`column.${chart.key}` as AnalyticsMessageKey)}</CardTitle></CardHeader>
+              <CardContent>
+                <SalesTrendChart
+                  points={points}
+                  format={(value) => formatReportCell(chart, value, {}, { t, money: fmt, granularity: null })}
+                  label={`${t(`column.${chart.key}` as AnalyticsMessageKey)}, ${formatRangeLabel(selection)}`}
+                  currentName={formatRangeLabel(selection)}
+                  previousName={null}
+                />
+              </CardContent>
+            </Card>
+          ) : null}
           <ReportTable
             data={{ ...data, report: { ...data.report, columns: data.report.columns as AnalyticsColumn[] } }}
             money={fmt}

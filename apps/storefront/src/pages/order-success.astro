@@ -15,7 +15,7 @@ import OrderSuccessButtons from "../components/OrderSuccessButtons";
 import ProductCard from "@/components/cards/ProductCard.astro";
 import ProductGrid from "@/components/cards/ProductGrid.astro";
 import { recommendationTitle } from "@/lib/recommendations";
-import { storeContactLinks } from "@/lib/store-contact";
+import { receiptSender, storeContactLinks } from "@/lib/store-contact";
 import { storeAddressLine } from "@scalius/shared/store-address";
 import { cashAlonePays, cashPays } from "@/lib/checkout/what-can-pay";
 import StartCheckoutOver from "@/components/StartCheckoutOver.astro";
@@ -254,9 +254,6 @@ const purchaseTrackingPayload =
   order && orderSuccessView?.shouldFinalizeClientSide
     ? createPurchaseTrackingPayload(order, orderItemsFromApi)
     : null;
-const merchantReceiptName = layoutData?.business?.companyName?.trim()
-  || layoutData?.business?.legalName?.trim()
-  || null;
 const orderNumber = receiptView?.orderNumber ?? "";
 const nextSteps = order && orderSuccessView ? getOrderSuccessNextSteps(order, orderSuccessView.kind, copy, {
   partReceived: paidInPart && receiptView
@@ -325,7 +322,7 @@ settlePhotoFrame(receiptTheme, orderRecommendations);
     {order && orderSuccessView ? (
     <>
     <ReceiptStatusHeader
-      merchantReceiptName={merchantReceiptName}
+      sender={receiptSender(layoutData?.business)}
       statusView={statusView}
       paymentNeedsBuyer={paymentAwaited}
       showsSuccessHero={showsSuccessHero}

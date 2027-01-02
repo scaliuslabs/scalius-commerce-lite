@@ -41,7 +41,7 @@ import { orderDueMinor } from "@scalius/shared/order-due";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { refundedOfTotalMinor } from "@scalius/shared/order-summary-rows";
 import { SETTLED_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
-import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, orderPaymentPlanStatusSql, orderSplitPlan, pricedForMethodSql, type ParcelItem, parcelItemsSql, readParcelItems, refundedMinorSql, returnedNotChargedMinorSql, unitsLeftSql } from "../order-kernel";
+import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, orderLineOrder, orderPaymentPlanStatusSql, orderSplitPlan, pricedForMethodSql, type ParcelItem, parcelItemsSql, readParcelItems, refundedMinorSql, returnedNotChargedMinorSql, unitsLeftSql } from "../order-kernel";
 import { presentBuyerPaymentTerms } from "./payment-terms-columns";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { storedObjectKeyUrl } from "../../integrations/storage";
@@ -628,7 +628,8 @@ export async function getCustomerOrders(
                 .from(orderItems)
                 .leftJoin(products, eq(products.id, orderItems.productId))
                 .leftJoin(media, eq(media.id, orderItems.productImageMediaId))
-                .where(sql`${orderItems.orderId} IN ${orderIds}`),
+                .where(sql`${orderItems.orderId} IN ${orderIds}`)
+                .orderBy(...orderLineOrder()),
             db
                 .select({
                     id: deliveryShipments.id,
@@ -957,7 +958,8 @@ export async function getCustomerOrderDetailForOrder(
             .from(orderItems)
             .leftJoin(products, eq(products.id, orderItems.productId))
             .leftJoin(media, eq(media.id, orderItems.productImageMediaId))
-            .where(eq(orderItems.orderId, orderId)),
+            .where(eq(orderItems.orderId, orderId))
+            .orderBy(...orderLineOrder()),
         db
             .select({
                 id: deliveryShipments.id,

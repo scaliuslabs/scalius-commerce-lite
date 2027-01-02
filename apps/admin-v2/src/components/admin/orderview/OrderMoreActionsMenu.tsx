@@ -56,14 +56,14 @@ export function OrderMoreActionsMenu({
             {t("printInvoice")}
           </Link>
         </DropdownMenuItem>
-        {/* Goods handed over, delivered or at a pickup point, are picked and packed: the slip goes with them. */}
-        {offersPackingSlip(order) ? (
-          <DropdownMenuItem asChild>
-            <Link to="/invoice/$orderId" params={{ orderId: order.id }} search={{ slip: "1" }} target="_blank" rel="noopener noreferrer">
-              {t("printPackingSlip")}
+        {/* Goods handed over, delivered or at a pickup point, are picked and packed: the slip goes with them, the label on them. */}
+        {offersPackingSlip(order) ? (["1", "label"] as const).map((slip) => (
+          <DropdownMenuItem key={slip} asChild>
+            <Link to="/invoice/$orderId" params={{ orderId: order.id }} search={{ slip }} target="_blank" rel="noopener noreferrer">
+              {t(slip === "1" ? "printPackingSlip" : "printParcelLabel")}
             </Link>
           </DropdownMenuItem>
-        ) : null}
+        )) : null}
         {canArchive ? (
           <DropdownMenuItem
             disabled={archiveMutation.isPending}

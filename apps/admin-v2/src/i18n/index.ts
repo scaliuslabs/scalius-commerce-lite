@@ -4,9 +4,10 @@
  * One dashboard build per language: the build keeps only its language's half
  * of every catalog (scripts/admin-locale-build.mjs), index.html loads the
  * build of the stored language, and switching language stores the choice and
- * reloads once. The other language's half of a catalog loads on demand
- * (`loadMessages`): a `LocaleScope` document (a buyer's invoice) and the
- * bilingual search words. The dev server and tests keep both halves.
+ * reloads once. The other language's half of a catalog loads on demand for the
+ * bilingual search words (`loadAllLanguages`). The dev server and tests keep
+ * both halves. A paper someone else reads (a buyer's invoice) brings its own
+ * words (@scalius/core/modules/orders/browser).
  *
  * Each feature owns one catalog module next to its screens:
  *
@@ -24,8 +25,7 @@
  * `locale-words`) for the dashboard language in the store's country
  * (`formatNumber`, `formatDateTime`, `dashboardNumberLocale`).
  */
-import type { ReaderLocale } from "@scalius/shared/reader-format";
-import { createContext, createElement, use, useCallback, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { pluralCategory } from "@scalius/shared/locale-words";
 import {
   dateLocale,
@@ -108,29 +108,9 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** A document written for another reader than the dashboard's (a buyer's invoice): `LocaleScope`. */
-const LocaleScopeContext = createContext<{ locale: Locale; reader?: ReaderLocale } | null>(null);
-
-/**
- * Renders its children in `locale` whatever the dashboard's language: their
- * `useMessages` words, and the numbers and dates of `useLocaleFormat`. For a
- * document someone else reads, such as an invoice in the order's language.
- * In another language than the build's, it first loads that language's half
- * of every catalog loaded so far (suspends), so `translate(…, locale)` in the
- * document's helpers reads it too. `reader`: whose numbers and dates it writes,
- * where that is not the words' language (a German buyer's invoice in English words).
- */
-export function LocaleScope({ locale, reader, children }: { locale: Locale; reader?: ReaderLocale; children: ReactNode }) {
-  const loading = loadLoadedMessages(locale);
-  if (loading) use(loading);
-  return createElement(LocaleScopeContext.Provider, { value: useMemo(() => ({ locale, reader }), [locale, reader]) }, children);
-}
-
-/** The language to write in: a `LocaleScope`'s, else the dashboard's. */
+/** The dashboard's language. */
 export function useLocale(): Locale {
-  const scoped = useContext(LocaleScopeContext);
-  const dashboard = useSyncExternalStore(subscribe, getLocale, () => "en" as Locale);
-  return scoped?.locale ?? dashboard;
+  return useSyncExternalStore(subscribe, getLocale, () => "en" as Locale);
 }
 
 type Vars = Record<string, string | number>;
@@ -150,8 +130,6 @@ type HalvesModule = { default: Array<Partial<Record<Locale, Record<string, strin
 type HalfSource = readonly [load: () => Promise<HalvesModule>, index: number];
 
 const halfSources = new WeakMap<object, HalfSource>();
-/** Catalogs whose other half can load, in the order their modules ran. */
-const splitCatalogs: Array<MessageCatalog<string>> = [];
 const halfLoads = new WeakMap<object, Map<Locale, Promise<void>>>();
 
 /**
@@ -164,10 +142,7 @@ export function defineMessages<K extends string>(
   load?: () => Promise<HalvesModule>,
   index = 0,
 ): MessageCatalog<K> {
-  if (load) {
-    halfSources.set(catalog, [load, index]);
-    splitCatalogs.push(catalog as MessageCatalog<string>);
-  }
+  if (load) halfSources.set(catalog, [load, index]);
   return catalog;
 }
 
@@ -192,26 +167,8 @@ export function loadMessages(catalog: MessageCatalog<string>, locale: Locale): P
             const half = module.default[source[1]]?.[locale];
             if (half) (catalog as Partial<MessageCatalog<string>>)[locale] = half;
           })
-          .catch(() => undefined)
-          .finally(() => tried.set(catalog, new Set([...(tried.get(catalog) ?? []), locale])));
+          .catch(() => undefined);
     byLocale.set(locale, loading);
-  }
-  return loading;
-}
-
-/** The languages each catalog's load has settled in: a half that failed is never asked for again in this page. */
-const tried = new WeakMap<object, Set<Locale>>();
-const scopeLoads = new Map<string, Promise<void>>();
-
-/** `locale`'s half of every catalog loaded so far, or undefined when each is here (or failed to load). */
-function loadLoadedMessages(locale: Locale): Promise<void> | undefined {
-  const missing = splitCatalogs.filter((catalog) => !halfOf(catalog, locale) && !tried.get(catalog)?.has(locale));
-  if (missing.length === 0) return undefined;
-  const key = `${locale}:${splitCatalogs.length}`;
-  let loading = scopeLoads.get(key);
-  if (!loading) {
-    loading = Promise.all(missing.map((catalog) => loadMessages(catalog, locale))).then(() => undefined);
-    scopeLoads.set(key, loading);
   }
   return loading;
 }
@@ -285,7 +242,7 @@ function interpolate(template: string, vars?: Vars, locale: Locale = current): s
   });
 }
 
-/** One word outside a component: in the dashboard's language, or `locale`'s (a `LocaleScope`'s document). */
+/** One word outside a component: in the dashboard's language, or `locale`'s. */
 export function translate<K extends string>(catalog: MessageCatalog<K>, key: K, vars?: Vars, locale: Locale = current): string {
   return interpolate(wordOf(catalog, key, locale), vars, locale);
 }
@@ -306,8 +263,6 @@ export function catalogLabel<K extends string>(
 /** Returns `t(key, vars)` for one catalog; re-renders when the locale changes. */
 export function useMessages<K extends string>(catalog: MessageCatalog<K>): (key: K, vars?: Vars) => string {
   const locale = useLocale();
-  // A `LocaleScope` in the language this build lacks: that half loads first.
-  if (!halfOf(catalog, locale) && halfSources.has(catalog)) use(loadMessages(catalog as MessageCatalog<string>, locale));
   // Dates in copy are store time and numbers the store country's: a screen
   // re-renders once they are known (`formatDateTime` reads them), like a
   // language change.
@@ -341,28 +296,4 @@ export function formatNumber(value: number, options?: Intl.NumberFormatOptions):
  */
 export function formatDateTime(date: Date, options?: Intl.DateTimeFormatOptions): string {
   return formatDateTimeIn(date, dashboardDateLocale(), { timeZone: getStoreTimeZone(), ...(current === "bn" && { hourCycle: "h23" }), ...options });
-}
-
-/**
- * `formatNumber` and `formatDateTime` in the language being written
- * (`useLocale`: a `LocaleScope`'s, else the dashboard's), in store time and
- * the store country's format, or as the scope's `reader` reads them.
- */
-export function useLocaleFormat() {
-  const locale = useLocale();
-  const scoped = useContext(LocaleScopeContext)?.reader;
-  const storeDefaults = useStoreDefaultsVersion();
-  return useMemo(() => {
-    const reader = scoped ?? { language: locale, region: getStoreRegion() };
-    const numbers = numberLocale(reader.language, reader.region);
-    return {
-      locale,
-      reader,
-      numberLocale: numbers,
-      formatNumber: (value: number, options?: Intl.NumberFormatOptions) => formatNumberIn(value, numbers, options),
-      formatDateTime: (date: Date, options?: Intl.DateTimeFormatOptions) =>
-        formatDateTimeIn(date, dateLocale(reader.language, reader.region), { timeZone: getStoreTimeZone(), ...(reader.language === "bn" && { hourCycle: "h23" }), ...options }),
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locale, scoped, storeDefaults]);
 }

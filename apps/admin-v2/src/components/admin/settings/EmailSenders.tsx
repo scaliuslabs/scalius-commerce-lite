@@ -19,6 +19,7 @@ import { Segmented } from "~/components/ui/segmented";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { useSettingsForm } from "~/hooks/use-settings-form";
 import { useMessages } from "~/i18n";
+import { emailStateMessages } from "~/i18n/email-state";
 import { emailSenderMessages } from "~/i18n/settings-email";
 import { appProvidersMessages } from "~/i18n/settings-app-providers";
 import { readAdminApiError } from "~/lib/admin-api-error";
@@ -47,6 +48,7 @@ import {
   type EmailTest,
   type SenderTrouble,
 } from "./email-senders";
+import { emailStateOf, emailStateWord, type EmailState } from "./email-state";
 import { SecretField } from "./SecretField";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading, SettingsField } from "./SettingsPage";
@@ -103,22 +105,18 @@ export function EmailSenders() {
     : <SenderSummary key={row} row={row} settings={form.values} nameOf={nameOf} />);
 }
 
-type State = EmailSettings["rows"]["store"]["state"] | "trial";
-const STATE_VARIANT: Record<State, BadgeVariant> = { off: "secondary", incomplete: "warning", problem: "destructive", untested: "attention", trial: "warning", ready: "success" };
+const STATE_VARIANT: Record<EmailState, BadgeVariant> = { off: "secondary", incomplete: "warning", problem: "destructive", untested: "attention", trial: "warning", ready: "success" };
 
-/** A trial mode is worth more than a passed test: the test went to an address of the account's own. */
-const stateOf = ({ state, trial }: EmailSettings["rows"]["store"]): State => (trial && (state === "untested" || state === "ready") ? "trial" : state);
-
-function StateBadge({ row, state }: { row: EmailRow; state: State }) {
-  const t = useMessages(emailSenderMessages);
-  return <Badge variant={STATE_VARIANT[state]} data-email-state={state}>{t(state === "off" ? `state.off.${row}` : `state.${state}`)}</Badge>;
+function StateBadge({ row, state }: { row: EmailRow; state: EmailState }) {
+  const t = useMessages(emailStateMessages);
+  return <Badge variant={STATE_VARIANT[state]} data-email-state={state}>{t(emailStateWord(row, state))}</Badge>;
 }
 
 /** What the merchant should know of this sender now, and what to do about it. */
 function StateLine({ row, settings, nameOf }: { row: EmailRow; settings: EmailSettings; nameOf: (id: string) => string }) {
   const t = useMessages(emailSenderMessages);
   const status = settings.rows[row];
-  const state = stateOf(status);
+  const state = emailStateOf(status);
   const id = settings[ROW_FIELDS[row].provider];
   if (state === "problem") {
     return (
@@ -144,7 +142,7 @@ function CardTitle({ row, settings }: { row: EmailRow; settings: EmailSettings }
     <div className="space-y-1">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h2 className="text-heading-sm">{t(`row.${row}`)}</h2>
-        <StateBadge row={row} state={stateOf(settings.rows[row])} />
+        <StateBadge row={row} state={emailStateOf(settings.rows[row])} />
       </div>
       <p className="text-body text-muted-foreground">{t(`row.${row}.about`)}</p>
     </div>

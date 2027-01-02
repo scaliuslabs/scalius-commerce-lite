@@ -28,3 +28,17 @@ export function storeContactLinks(
   if (isEmailAddress(email, { forbiddenCharacters: '<>"' })) links.push({ kind: "email", href: `mailto:${email}`, label: email });
   return links;
 }
+
+/** Whose receipt it is, on paper: the store's name, where it is and how to reach it. Null for a store without a name. */
+export function receiptSender(business: StorefrontBusinessInfo | null | undefined): { name: string; lines: string[] } | null {
+  const name = business?.companyName?.trim() || business?.legalName?.trim();
+  if (!name) return null;
+  const line = (parts: Array<string | null | undefined>, between: string) => parts.map((part) => part?.trim()).filter(Boolean).join(between);
+  return {
+    name,
+    lines: [
+      line([business?.addressLine1, business?.addressLine2, business?.city, business?.postalCode], ", "),
+      line([business?.phone && pagePhone(business.phone), business?.email], " · "),
+    ].filter(Boolean),
+  };
+}

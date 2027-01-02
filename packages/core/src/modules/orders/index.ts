@@ -44,7 +44,6 @@ export * from "./lookup";
 export * from "./stale-incomplete";
 export { readEndedCheckout } from "./unplaced";
 export * from "./history-retention";
-export * from "./invoices/printable-artifact";
 export * from "./fulfilment-reads";
 export * from "./holds";
 export * from "./line-types";

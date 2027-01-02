@@ -1,12 +1,15 @@
+import { fetchExport } from "~/lib/download-export";
+
 const PRINT_FRAME_MS = 60_000;
 
 /**
- * Prints a page an app's screen wrote: in a hidden frame of its own whose
- * sandbox runs no script, sends no form and opens nothing. The dashboard
- * reaches it only to open the print dialog. Its policy comes first, so
- * nothing in the page loads before it: pictures only from `imageHosts`.
+ * Prints a page the dashboard did not draw, the API's paper or one an app's
+ * screen wrote: in a hidden frame of its own whose sandbox runs no script,
+ * sends no form and opens nothing. The dashboard reaches it only to open the
+ * print dialog. Its policy comes first, so nothing in the page loads before
+ * it: pictures only from `imageHosts`.
  */
-export function printAppPage(html: string, imageHosts: readonly string[]): Promise<void> {
+export function printPage(html: string, imageHosts: readonly string[]): Promise<void> {
   const policy = [
     "default-src 'none'",
     "style-src 'unsafe-inline'",
@@ -33,4 +36,9 @@ export function printAppPage(html: string, imageHosts: readonly string[]): Promi
     }, { once: true });
     document.body.append(frame);
   });
+}
+
+/** Fetches one of the API's papers (a report, a purchase order) and prints it; its one picture is the store's logo. */
+export async function printPaper(path: string): Promise<void> {
+  await printPage(await (await fetchExport(path)).text(), ["https:", "http:"]);
 }

@@ -1,4 +1,4 @@
-import { buyerLineTitle, orderLineBuyerText } from "../order-kernel";
+import { buyerLineTitle, newOrderLineId, orderLineBuyerText } from "../order-kernel";
 import { orderBuyerRead } from "../products";
 import { checkoutFileAttributeKeys, validateCheckoutAttributes } from "./attributes";
 // src/modules/checkout/prepare.ts
@@ -930,7 +930,7 @@ export async function createStorefrontOrder(
     const preparedItems = orderLines.map((item, idx) => {
         const validatedItem = validatedItemByIndex.get(idx)!;
         return {
-            id: `item_${nanoid()}`,
+            id: newOrderLineId(idx),
             taxAllocationLineId: buildStorefrontTaxAllocationLineId(idx, validatedItem.variantId),
             cartKey: validatedItem.cartKey ?? item.cartKey ?? null,
             productId: validatedItem.productId,

@@ -2,12 +2,10 @@
 // through the one courier port (./couriers/port.ts): a provider row's `type`
 // names the courier, the request's couriers resolve it, and nothing here
 // branches on which courier it is.
-import { cashForDueMinor } from "@scalius/shared/currency-policy";
-import { orderDueMinor } from "@scalius/shared/order-due";
+import { cashAtDoorMinor } from "@scalius/shared/cash-at-door";
 import { DEFAULT_SHIPPING_PROFILE_ID, deliveryProviders, deliveryShipments, orders, orderItems, currentLineEntries, products, productVariants, shippingProfiles, ShipmentStatus, type Order } from "@scalius/database/schema";
 import { fromMinor } from "@scalius/shared/money";
 import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
-import { takesCashAtDoor } from "@scalius/shared/order-payment-methods";
 import { declaredCourierBookingOptions, providerServesCountry } from "@scalius/shared/plugins/providers";
 import {
   providerErrorOf,
@@ -36,6 +34,7 @@ import {
   assertNoActiveShipmentClaim,
   foldBuyerOrderLines,
   isShipmentClaimLeaseLive,
+  orderLineOrder,
   orderPaymentPlanStatusSql,
   requeueShipmentClaimParkedPaymentEvents,
   shipmentClaimShipmentStatusSql,
@@ -550,7 +549,8 @@ export async function readParcel(
     .leftJoin(products, eq(products.id, orderItems.productId))
     .leftJoin(productVariants, eq(productVariants.id, orderItems.variantId))
     .leftJoin(shippingProfiles, eq(shippingProfiles.id, products.shippingProfileId))
-    .where(and(eq(orderItems.orderId, orderId), eq(orderItems.fulfillmentType, "ship")));
+    .where(and(eq(orderItems.orderId, orderId), eq(orderItems.fulfillmentType, "ship")))
+    .orderBy(...orderLineOrder());
   const left = new Map(lines.map((line) => [line.id, line.left]));
   const rows = foldBuyerOrderLines(lines)
     .map((row) => ({ name: row.productName || "Product", quantity: row.lineIds.reduce((sum, id) => sum + (left.get(id) ?? 0), 0) }))
@@ -677,7 +677,7 @@ export async function createShipment(
     recipient,
     // The rider collects what is due only where the store can record it as cash:
     // never on an invoice, nor on an order paid online (its buyer may hold a payment link).
-    codAmountMinor: !order.paymentTermsDays && takesCashAtDoor(order) ? cashForDueMinor(orderDueMinor(order), order.currencyCode) : 0,
+    codAmountMinor: cashAtDoorMinor(order),
     currency: order.currencyCode,
     decimalPlaces: order.currencyDecimalPlaces,
     note: options?.note || order.notes || null,

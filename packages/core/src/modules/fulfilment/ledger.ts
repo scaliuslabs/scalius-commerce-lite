@@ -18,7 +18,7 @@ import {
     ShipmentStatus,
 } from "@scalius/database/schema";
 import type { BatchItem } from "drizzle-orm/batch";
-import { and, asc, desc, eq, ne, notInArray, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, ne, notInArray, sql, type SQL } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { isFulfillmentType, type FulfillmentType } from "@scalius/shared/fulfilment";
 import { AppError, ConflictError, NotFoundError, OrderRevisionConflictError, ValidationError } from "@scalius/core/errors";
@@ -37,6 +37,7 @@ import {
   noActivePaymentSessionAttemptForOrderIdCondition,
   noRefundLocksOrderForIdCondition,
   noActiveShipmentClaimCondition,
+  orderLineOrder,
   requeueShipmentClaimParkedPaymentEvents,
   shipmentClaimShipmentStatusSql,
   orderFulfilmentStatusSql,
@@ -251,7 +252,7 @@ async function selectLedgerItems(db: Database, orderId: string): Promise<LedgerI
         inventoryTracked: orderItems.inventoryTracked,
     }).from(orderItems)
         .where(eq(orderItems.orderId, orderId))
-        .orderBy(asc(orderItems.createdAt), asc(orderItems.id))
+        .orderBy(...orderLineOrder())
         .all();
 }
 

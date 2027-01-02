@@ -96,7 +96,6 @@ export const CHECKOUT_LANGUAGE_LONG_TEXT_KEYS =/* @__PURE__ */ new Set<CheckoutL
   "orderReceiptPrivateUnavailableMessageText",
   "orderReceiptExpiredMessageText",
   "orderReceiptUnavailableMessageText",
-  "orderReceiptDeliveryNotRecordedText",
   "orderReceiptStripePaymentMethodRequiredText",
   "orderReceiptStripeAuthenticationRequiredText",
   "orderReceiptConfirmationDelayedText",

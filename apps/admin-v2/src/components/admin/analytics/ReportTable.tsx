@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
 import type { AnalyticsColumn } from "@scalius/shared/analytics-reports";
 import type { AnalyticsGranularity } from "@scalius/shared/analytics-period";
 import { cn } from "@scalius/shared/utils";
@@ -32,11 +33,17 @@ export interface ReportTableData {
   granularity: AnalyticsGranularity | null;
 }
 
+/** A day, week or month in which nothing happened: every figure of it is zero or has nothing to be worked out from. */
+const isQuiet = (row: ReportTableData["rows"][number], columns: readonly AnalyticsColumn[]) =>
+  columns.every((column) => !isNumericColumn(column) || !row.values[column.key]);
+
 /**
  * A report as an IndexTable: the first column is the row's name (pinned
  * while the table scrolls sideways on a phone), numbers right-aligned and
  * tabular, headings sort on click (the server sorts every row, not the page),
- * a totals row for the columns that add up, and pages below.
+ * a totals row for the columns that add up, and pages below. A report by time
+ * lists what had something, then one line for the rest, which opens them in
+ * their places.
  */
 export function ReportTable({
   data,
@@ -57,6 +64,9 @@ export function ReportTable({
   const context = { t, money, granularity: data.granularity, paymentMethodNames };
   const label = (column: AnalyticsColumn) => t(`column.${column.key}` as AnalyticsMessageKey);
   // Totals exist for columns that add up (and rates computed from those sums).
+  const [quietShown, setQuietShown] = useState(false);
+  const quiet = data.granularity ? data.rows.filter((row) => isQuiet(row, columns)) : [];
+  const rows = quietShown || quiet.length === 0 ? data.rows : data.rows.filter((row) => !quiet.includes(row));
   const hasTotals = columns.some((column, index) => index > 0 && isNumericColumn(column) && data.totals[column.key] != null);
 
   return (
@@ -99,7 +109,7 @@ export function ReportTable({
                 </TableCell>
               </TableRow>
             ) : (
-              data.rows.map((row) => (
+              rows.map((row) => (
                 <TableRow key={row.id}>
                   {columns.map((column, index) => {
                     const text = formatReportCell(column, toCell(row.values[column.key]), row.values, context);
@@ -132,6 +142,19 @@ export function ReportTable({
                 </TableRow>
               ))
             )}
+            {quiet.length > 0 ? (
+              <TableRow>
+                <TableCell colSpan={columns.length}>
+                  <Button variant="link" size="sm" aria-expanded={quietShown} onClick={() => setQuietShown(!quietShown)}>
+                    {t(quietShown ? "quietHide" : "quietShow", {
+                      span: t(`quiet.${data.granularity!}`, { count: quiet.length }),
+                      nothing: t(`quiet.${data.report.id}` as AnalyticsMessageKey),
+                    })}
+                    {quietShown ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ) : null}
             {hasTotals && data.rows.length > 0 ? (
               <TableRow>
                 {columns.map((column, index) => (
@@ -154,7 +177,7 @@ export function ReportTable({
           </TableBody>
         </Table>
       </div>
-      <div className="flex items-center justify-between gap-3 text-body text-muted-foreground print:hidden">
+      <div className="flex items-center justify-between gap-3 text-body text-muted-foreground">
         <span>{data.totalRows === 1 ? t("rowsCountOne") : t("rowsCount", { count: data.totalRows })}</span>
         {data.totalPages > 1 ? (
           <div className="flex items-center gap-2">

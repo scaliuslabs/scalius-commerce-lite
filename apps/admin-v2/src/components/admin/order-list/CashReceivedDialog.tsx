@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { listedActions } from "~/components/admin/orderview/order-actions";
-import { parcelCarrier } from "~/components/admin/orderview/order-shipment";
+import { parcelCarrier } from "@scalius/shared/shipment-state";
 import { MoneyInput } from "~/components/admin/shared/MoneyInput";
 import { useOrderCurrency } from "~/hooks/use-order-currency";
 import { getLocale, useMessages } from "~/i18n";

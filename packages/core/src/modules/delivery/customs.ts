@@ -9,7 +9,7 @@ import { DEFAULT_SHIPPING_PROFILE_ID, inventoryLocations, orderCharges, orderIte
 import { missingCustomsFacts } from "@scalius/shared/bulk-order-refusals";
 import { shareOfUnits } from "@scalius/shared/money-allocation";
 import type { CourierCustoms, CourierCustomsRequirement } from "@scalius/shared/plugins/providers";
-import { buyerLineNames, unitsLeftSql } from "../order-kernel";
+import { buyerLineNames, orderLineOrder, unitsLeftSql } from "../order-kernel";
 import { shippingWeightGrams } from "./profile-pricing";
 
 /** The place a parcel leaves from. */
@@ -61,7 +61,8 @@ export async function readParcelCustoms(
     .leftJoin(products, eq(products.id, orderItems.productId))
     .leftJoin(productVariants, eq(productVariants.id, orderItems.variantId))
     .leftJoin(shippingProfiles, eq(shippingProfiles.id, products.shippingProfileId))
-    .where(eq(orderItems.orderId, order.id));
+    .where(eq(orderItems.orderId, order.id))
+    .orderBy(...orderLineOrder());
 
   const net = (gross: number, discount: number, tax: number) => Math.max(0, gross - discount - (order.pricesIncludeTax ? tax : 0));
   const lines = items.filter((item) => item.fulfillmentType === "ship" && item.left > 0).map((item) => ({

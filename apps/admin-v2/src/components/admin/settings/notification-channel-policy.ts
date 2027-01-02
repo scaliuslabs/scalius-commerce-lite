@@ -176,7 +176,7 @@ export function buildAdminNotificationConfig(
 export type CustomerRules = ApiResult<typeof getApiV1AdminSettingsNotificationChannels>;
 
 /** What Settings → Notifications says of each part: messages and alerts on, order emails, and which senders are ready. */
-export function notificationsSummary(rules: Pick<CustomerRules, "channels" | "adminChannels" | "staffEmailRecipients" | "email" | "sms" | "whatsapp">) {
+export function notificationsSummary(rules: Pick<CustomerRules, "channels" | "adminChannels" | "staffEmailRecipients" | "sms" | "whatsapp">) {
   const customer = buildCustomerNotificationConfig(rules.channels);
   const staff = buildAdminNotificationConfig(rules.adminChannels);
   const customerEvents = CUSTOMER_EVENT_GROUPS.flatMap((group) => group.events);
@@ -187,7 +187,7 @@ export function notificationsSummary(rules: Pick<CustomerRules, "channels" | "ad
     staffOn: staffEvents.filter((event) => Object.values(staff[event]).some(Boolean)).length,
     staffTotal: staffEvents.length,
     orderEmails: rules.staffEmailRecipients.filter((email) => email.trim()).length,
-    senders: { email: isReady(rules.email), sms: isReady(rules.sms), whatsapp: isReady(rules.whatsapp) },
+    senders: { sms: isReady(rules.sms), whatsapp: isReady(rules.whatsapp) },
   };
 }
 

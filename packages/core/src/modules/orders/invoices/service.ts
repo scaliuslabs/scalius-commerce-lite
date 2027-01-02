@@ -1,6 +1,9 @@
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
+import { cashAtDoorMinor } from "@scalius/shared/cash-at-door";
 import { fromMinor, toMinor } from "@scalius/shared/money";
+import { orderDueMinor } from "@scalius/shared/order-due";
+import { cashDuePlace } from "@scalius/shared/order-payment-methods";
 
 import { isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
 import {
@@ -23,8 +26,8 @@ import {
   ServiceUnavailableError,
   ValidationError,
 } from "@scalius/core/errors";
-import { foldBuyerOrderLines, unitsLeftSql, writeOrderRows } from "../../order-kernel";
-import { getBusinessSettings } from "../../settings";
+import { foldBuyerOrderLines, orderLineOrder, unitsLeftSql, writeOrderRows } from "../../order-kernel";
+import { readLetterhead } from "../../notifications";
 import { readInvoiceOrderSource, readInvoiceOrderToday } from "./order-reader";
 import {
   INVOICE_RENDER_VERSION,
@@ -37,6 +40,7 @@ import {
   stableInvoiceStringify,
   validateInvoiceBusinessInfo,
   type InvoiceDocument,
+  type InvoicePaymentToday,
   type StoredInvoiceSnapshot,
 } from "./snapshot";
 
@@ -147,14 +151,27 @@ async function consumeOperationForIssuedInvoice(params: {
   return parseStoredInvoice(issuedRow);
 }
 
+/** What is paid and what is due now. An invoice issued before the buyer paid says so when it is printed after. */
+function paymentToday(order: NonNullable<Awaited<ReturnType<typeof readInvoiceOrderToday>>>): InvoicePaymentToday {
+  const dueMinor = orderDueMinor(order);
+  return {
+    status: order.paymentStatus,
+    paidMinor: order.paidAmountMinor,
+    dueMinor,
+    duePlace: cashDuePlace({ ...order, due: dueMinor }),
+    collectMinor: cashAtDoorMinor(order),
+  };
+}
+
 /** The order's own state beside its invoice: nothing is due on a cancelled or returned order, nor for items that came back unpaid, whatever the invoice froze. */
-async function orderToday(db: Database, orderId: string, order: Awaited<ReturnType<typeof readInvoiceOrderToday>>, decimalPlaces: number): Promise<Pick<InvoiceDocument, "orderClosedAs" | "deliveryNote" | "returnedNotCharged" | "returnedToRefund">> {
+async function orderToday(db: Database, orderId: string, order: Awaited<ReturnType<typeof readInvoiceOrderToday>>, decimalPlaces: number): Promise<Pick<InvoiceDocument, "orderClosedAs" | "payment" | "deliveryNote" | "returnedNotCharged" | "returnedToRefund">> {
   const closed = order?.status === "cancelled" || order?.status === "returned" ? order.status : null;
   const returnedMinor = order && !closed ? order.returnedMinor : 0;
   return {
     ...(returnedMinor > 0 ? { returnedNotCharged: fromMinor(returnedMinor, decimalPlaces) } : {}),
     ...(order && !closed && order.returnOwedMinor > 0 ? { returnedToRefund: fromMinor(order.returnOwedMinor, decimalPlaces) } : {}),
     ...(closed ? { orderClosedAs: closed } : {}),
+    ...(order ? { payment: paymentToday(order) } : {}),
     ...(order?.notes?.trim() ? { deliveryNote: order.notes.trim() } : {}),
   };
 }
@@ -178,7 +195,7 @@ async function slipToday(db: Database, orderId: string): Promise<Pick<InvoiceDoc
     .from(orderItems)
     .leftJoin(productVariants, eq(productVariants.id, orderItems.variantId))
     .where(eq(orderItems.orderId, orderId))
-    .orderBy(asc(orderItems.createdAt), asc(orderItems.id)), { sum: ["sent", "left"] });
+    .orderBy(...orderLineOrder()), { sum: ["sent", "left"] });
   const units = (pick: (line: (typeof lines)[number]) => number) => {
     const some = lines.flatMap((line) => pick(line) > 0 ? [{ itemId: line.id, quantity: pick(line) }] : []);
     return some.length > 0 ? some : undefined;
@@ -227,20 +244,21 @@ export async function getInvoiceDocument(
   if (issued) {
     // Keep the issued snapshot fixed; annotate later refunds in its currency, and what the order is now.
     const document = await parseStoredInvoice(issued);
-    const today = await readInvoiceOrderToday(db, orderId);
+    const [today, { accent }] = await Promise.all([readInvoiceOrderToday(db, orderId), readLetterhead(db)]);
     const decimals = document.order.currencyDecimalPlaces;
     const laterMinor = Number(today?.refundedMinor ?? 0) - toMinor(document.order.refundedAmount ?? 0, decimals);
     return {
       ...document,
+      accent,
       ...(laterMinor > 0 ? { refundedSinceIssue: fromMinor(laterMinor, decimals) } : {}),
       ...await orderToday(db, orderId, today, decimals),
       ...await slipToday(db, orderId),
     };
   }
 
-  const [order, businessInfo] = await Promise.all([
+  const [order, { business: businessInfo, accent }] = await Promise.all([
     readInvoiceOrderSource(db, orderId),
-    getBusinessSettings(db),
+    readLetterhead(db),
   ]);
   if (!order) return null;
   return {
@@ -249,6 +267,7 @@ export async function getInvoiceDocument(
     invoiceNumber: null,
     invoiceNum: null,
     businessInfo,
+    accent,
     issuedAt: null,
     contentHash: null,
     renderVersion: INVOICE_RENDER_VERSION,
@@ -266,9 +285,9 @@ async function attemptIssueInvoice(params: {
   operationKey: string;
   requestHash: string;
 }): Promise<InvoiceDocument | null> {
-  const [order, rawBusinessInfo, sequence] = await Promise.all([
+  const [order, { business: rawBusinessInfo }, sequence] = await Promise.all([
     readInvoiceOrderSource(params.db, params.orderId),
-    getBusinessSettings(params.db),
+    readLetterhead(params.db),
     params.db
       .select({ currentValue: invoiceSequences.currentValue })
       .from(invoiceSequences)

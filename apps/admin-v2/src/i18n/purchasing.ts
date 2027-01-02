@@ -163,7 +163,7 @@ export const purchasingMessages = defineMessages({
     cancelledUnits: "{count} cancelled",
     exportCsv: "Export CSV",
     exportFailed: "Couldn't export. Try again.",
-    popupBlocked: "Allow pop-ups for this site to print.",
+    printFailed: "Couldn't print the purchase order. Try again.",
     cancelPurchaseOrder: "Cancel purchase order",
     cancelPurchaseOrderTitle: "Cancel {number}?",
     cancelPurchaseOrderBody: "Its units stop being incoming.",
@@ -269,10 +269,6 @@ export const purchasingMessages = defineMessages({
     shippedOn: "Shipped",
 
     // Printed purchase order
-    printTitle: "Purchase order {number}",
-    printSupplier: "Supplier",
-    printShipTo: "Ship to",
-    printDate: "Date",
   },
   bn: {
     purchaseOrders: "পারচেজ অর্ডার",
@@ -430,7 +426,7 @@ export const purchasingMessages = defineMessages({
     cancelledUnits: "{count}টি বাতিল",
     exportCsv: "CSV এক্সপোর্ট",
     exportFailed: "এক্সপোর্ট হয়নি। আবার চেষ্টা করুন।",
-    popupBlocked: "প্রিন্ট করতে এই সাইটের পপ-আপ চালু করুন।",
+    printFailed: "পারচেজ অর্ডার প্রিন্ট করা যায়নি। আবার চেষ্টা করুন।",
     cancelPurchaseOrder: "পারচেজ অর্ডার বাতিল করুন",
     cancelPurchaseOrderTitle: "{number} বাতিল করবেন?",
     cancelPurchaseOrderBody: "এর ইউনিটগুলো আর আসছে বলে ধরা হবে না।",
@@ -533,10 +529,6 @@ export const purchasingMessages = defineMessages({
     activity_return: "{location}-এ ফেরত গেছে",
     shippedOn: "পাঠানো হয়েছে",
 
-    printTitle: "পারচেজ অর্ডার {number}",
-    printSupplier: "সাপ্লায়ার",
-    printShipTo: "যেখানে পাঠাবেন",
-    printDate: "তারিখ",
   },
 });
 

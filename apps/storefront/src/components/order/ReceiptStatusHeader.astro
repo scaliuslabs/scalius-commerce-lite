@@ -6,11 +6,13 @@
 // the theme editor's sample receipt both draw it.
 import type { CheckoutLanguageData } from "@/lib/api";
 import type { ReceiptSuccessView } from "@/lib/order-receipt-view";
+import type { receiptSender } from "@/lib/store-contact";
 import { shopCopy } from "@/lib/storefront-shop-copy";
 import { pageLanguage } from "@/lib/store-time-zone";
 
 interface Props {
-  merchantReceiptName: string | null;
+  /** The store, for the paper: on the screen its header names it. */
+  sender: ReturnType<typeof receiptSender>;
   statusView: boolean;
   paymentNeedsBuyer: boolean;
   showsSuccessHero: boolean;
@@ -24,7 +26,7 @@ interface Props {
   copy: CheckoutLanguageData["languageData"];
 }
 
-const { merchantReceiptName, statusView, paymentNeedsBuyer, showsSuccessHero, orderSuccessView, statusTitle, nextSteps, customerName, orderNumber, copy } = Astro.props;
+const { sender, statusView, paymentNeedsBuyer, showsSuccessHero, orderSuccessView, statusTitle, nextSteps, customerName, orderNumber, copy } = Astro.props;
 const words = shopCopy(pageLanguage()).receipt;
 const thanks = showsSuccessHero && orderSuccessView.kind === "order_placed" && customerName?.trim() ? words.thankYou(customerName.trim()) : null;
 const hero = !(statusView && !paymentNeedsBuyer);
@@ -41,7 +43,12 @@ const inMessage = inTitle ? null : around(orderSuccessView.message);
 ---
 
 <div class="order-success-print-header" data-part="status">
-  {merchantReceiptName && <p class="order-success-print-merchant hidden font-semibold">{merchantReceiptName}</p>}
+  {sender && (
+    <div class="order-success-print-merchant hidden">
+      <p class="font-semibold">{sender.name}</p>
+      {sender.lines.map((line) => <p>{line}</p>)}
+    </div>
+  )}
   <div class="flex items-center gap-field">
     {hero && (
       <span data-part="status-mark" aria-hidden="true" class:list={["success-checkmark flex size-10 shrink-0 items-center justify-center rounded-full", showsSuccessHero ? "bg-foreground text-background" : orderSuccessView.kind === "payment_issue" ? "bg-destructive text-background" : "bg-muted text-foreground"]}>
