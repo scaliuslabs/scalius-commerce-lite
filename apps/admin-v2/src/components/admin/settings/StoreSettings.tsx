@@ -11,12 +11,13 @@ import {
   platformQuery,
 } from "~/lib/api-query-options/settings-screens";
 import { lazy } from "~/lib/lazy";
+import { usePermissions } from "~/contexts/PermissionContext";
 import { useMessages } from "~/i18n";
 import { settingsMessages } from "~/i18n/settings";
 import { storeSettingsMessages } from "~/i18n/settings-store";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
-import { SettingsCard, SettingsDialog, SettingsRow, SettingsCardLoading } from "./SettingsPage";
-import { ADVANCED_URL_KEYS, MAIN_URL_KEYS, SettingsAdvanced, URL_LABELS, currencyName, useCanEditStore } from "./store-settings-shared";
+import { allFixedByHost, SettingsCard, SettingsDialog, SettingsRow, SettingsCardLoading } from "./SettingsPage";
+import { ADVANCED_URL_KEYS, MAIN_URL_KEYS, SettingsAdvanced, URL_KEYS, URL_LABELS, currencyName, useCanEditStore } from "./store-settings-shared";
 import { LazyPart } from "~/components/admin/states/loading-sign";
 
 const loadStoreDefaultsFields = () => import("./StoreDefaultsFields");
@@ -73,6 +74,9 @@ function useFormatLandline(): (phone: string) => string {
   return format ?? ((phone) => phone);
 }
 
+const CONTACT_FIELDS = ["companyName", "legalName", "email", "phone", "taxId"];
+const ADDRESS_FIELDS = ["addressLine1", "addressLine2", "city", "stateRegion", "postalCode", "country"];
+
 export function BusinessCard() {
   const t = useMessages(storeSettingsMessages);
   const canEdit = useCanEditStore();
@@ -94,6 +98,7 @@ export function BusinessCard() {
         <>
           <SettingsDialog
             title={t("contactRow")}
+            fixedByHost={allFixedByHost(data.fixed, CONTACT_FIELDS)}
             trigger={
               <SettingsRow
                 label={t("contactRow")}
@@ -120,6 +125,7 @@ export function BusinessCard() {
           </SettingsDialog>
           <SettingsDialog
             title={t("addressRow")}
+            fixedByHost={allFixedByHost(data.fixed, ADDRESS_FIELDS)}
             trigger={
               <SettingsRow
                 label={t("addressRow")}
@@ -143,6 +149,7 @@ export function BusinessCard() {
           </SettingsDialog>
           <SettingsDialog
             title={t("socialRow")}
+            fixedByHost={allFixedByHost(data.fixed, ["socialLinks"])}
             trigger={
               <SettingsRow
                 label={t("socialRow")}
@@ -157,6 +164,7 @@ export function BusinessCard() {
           </SettingsDialog>
           <SettingsDialog
             title={t("invoiceRow")}
+            fixedByHost={allFixedByHost(data.fixed, ["invoicePrefix", "invoiceLogoUrl", "invoiceFooterText"])}
             trigger={
               <SettingsRow
                 label={t("invoiceRow")}
@@ -185,16 +193,19 @@ export function WebAddressesCard() {
   const t = useMessages(storeSettingsMessages);
   const common = useMessages(settingsMessages);
   const canEdit = useCanEditStore();
+  const isOwner = usePermissions().isSuperAdmin;
   const { data, isError, refetch } = useQuery(platformQuery);
   if (isError) {
     return <SettingsLoadFailure title={t("loadAddresses")} onRetry={refetch} />;
   }
   if (!data) return <SettingsCardLoading />;
+  // Every address this person could change: with none of them theirs, the card only shows.
+  const fixedByHost = allFixedByHost(data.fixed, isOwner ? URL_KEYS : ["storefrontUrl"]);
   return (
     <SettingsCard id="webAddresses"
       title={t("addressesTitle")}
-      description={data.readiness.status === "ready" ? t("addressesDescription") : t("addressesMissing")}
-      action={
+      description={fixedByHost ? common("fixedByHost") : data.readiness.status === "ready" ? t("addressesDescription") : t("addressesMissing")}
+      action={fixedByHost ? undefined :
         <SettingsDialog
           title={t("addressesTitle")}
           trigger={
@@ -283,6 +294,7 @@ export function StoreDefaultsCard() {
           </SettingsDialog>
           <SettingsDialog
             title={t("unitsTitle")}
+            fixedByHost={allFixedByHost(defaults.data.fixed, ["unitSystem", "weightUnit"])}
             trigger={
               <SettingsRow
                 label={t("unitsTitle")}
@@ -295,6 +307,7 @@ export function StoreDefaultsCard() {
           </SettingsDialog>
           <SettingsDialog
             title={t("timeZoneTitle")}
+            fixedByHost={allFixedByHost(defaults.data.fixed, ["timeZone"])}
             trigger={
               <SettingsRow
                 label={t("timeZoneTitle")}

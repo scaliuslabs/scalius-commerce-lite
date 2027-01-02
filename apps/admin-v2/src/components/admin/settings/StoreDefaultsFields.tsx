@@ -15,7 +15,7 @@ import { apiData } from "~/lib/api";
 import { readStoreDefaults, storeDefaultsQueryOptions, type StoreDefaultsPayload } from "~/lib/api-query-options/store-defaults";
 import { countriesQuery, platformQuery, type CountryPolicy } from "~/lib/api-query-options/settings-screens";
 import { getPhoneCountries, getStoreRegion, getStoreTimeZone, setStoreTimeZone } from "~/lib/store-time-zone";
-import { timeZoneOptions } from "~/lib/time-zone-options";
+import { timeZoneLabel, timeZoneOptions } from "~/lib/time-zone-options";
 import { queryKeys } from "~/lib/query-keys";
 import { sortedUniqueStrings } from "~/lib/form-values";
 import { getLocale, useMessages } from "~/i18n";
@@ -42,7 +42,7 @@ function useStoreDefaultsForm() {
       // The countries are Settings → Markets'; this card leaves them as read.
       return { ...saved, countryCode: draft.countryCode, phoneCountries: draft.phoneCountries };
     },
-    defaultValues: { timeZone: getStoreTimeZone(), unitSystem: "metric", weightUnit: "g", revision: 0, countryCode: getStoreRegion(), phoneCountries: [...getPhoneCountries()] },
+    defaultValues: { timeZone: getStoreTimeZone(), unitSystem: "metric", weightUnit: "g", revision: 0, countryCode: getStoreRegion(), phoneCountries: [...getPhoneCountries()], fixed: [] },
     // The platform document holds them: the web addresses card reloads its revision.
     invalidateQueryKeys: [platformQuery.queryKey, queryKeys.settings.storefrontUrl()],
     errorMessage: common("saveFailed"),
@@ -55,7 +55,7 @@ export function TimeZoneFields() {
   const { values, setValue } = useStoreDefaultsForm();
   const options = useMemo(() => timeZoneOptions(values.timeZone, getLocale()), [values.timeZone]);
   return (
-    <SettingsField id="store-time-zone" label={t("timeZoneTitle")} help={t("timeZoneHelp")}>
+    <SettingsField id="store-time-zone" label={t("timeZoneTitle")} help={t("timeZoneHelp")} hostValue={values.fixed.includes("timeZone") ? timeZoneLabel(values.timeZone) : undefined}>
       <SearchableSelect
         id="store-time-zone"
         value={values.timeZone}
@@ -75,7 +75,7 @@ export function UnitFields() {
   const units = SYSTEM_WEIGHT_UNITS[values.unitSystem];
   return (
     <>
-      <SettingsField id="store-unit-system" label={t("unitsTitle")}>
+      <SettingsField id="store-unit-system" label={t("unitsTitle")} hostValue={values.fixed.includes("unitSystem") ? t(values.unitSystem) : undefined}>
         <RadioGroup
           id="store-unit-system"
           value={values.unitSystem}
@@ -94,7 +94,7 @@ export function UnitFields() {
           ))}
         </RadioGroup>
       </SettingsField>
-      <SettingsField id="store-weight-unit" label={t("weightUnitRow")} help={t("unitsHelp")}>
+      <SettingsField id="store-weight-unit" label={t("weightUnitRow")} help={t("unitsHelp")} hostValue={values.fixed.includes("weightUnit") ? t(`unit_${values.weightUnit}`) : undefined}>
         <SearchableSelect
           id="store-weight-unit"
           value={values.weightUnit}

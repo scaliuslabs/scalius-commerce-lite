@@ -82,6 +82,7 @@ const BUSINESS_DEFAULTS: Business = {
   invoiceLogoUrl: "",
   invoiceFooterText: "",
   socialLinks: [],
+  fixed: [],
 };
 
 /** The most social profiles a store lists (the server's BUSINESS_SOCIAL_LINKS_MAX). */
@@ -155,7 +156,7 @@ function useBusinessForm() {
   });
 }
 
-export type BusinessKey = Exclude<keyof Business, "invoiceLogoUrl" | "invoiceFooterText" | "socialLinks">;
+export type BusinessKey = Exclude<keyof Business, "invoiceLogoUrl" | "invoiceFooterText" | "socialLinks" | "fixed">;
 
 export function BusinessFields({ fields }: { fields: Array<{ key: BusinessKey; label: string; help?: string; type?: string }> }) {
   const { values, setValue } = useBusinessForm();
@@ -163,7 +164,7 @@ export function BusinessFields({ fields }: { fields: Array<{ key: BusinessKey; l
     const id = `business-${key}`;
     const describedBy = help ? `${id}-note` : undefined;
     return (
-      <SettingsField key={key} id={id} label={label} help={help}>
+      <SettingsField key={key} id={id} label={label} help={help} hostValue={values.fixed.includes(key) ? values[key] : undefined}>
         {key === "phone" ? (
           <AdminPhoneInput
             id={id}
@@ -202,6 +203,7 @@ export function InvoiceFields() {
         id="business-invoicePrefix"
         label={t("invoicePrefix")}
         help={t("invoicePreview", { example: `${prefix}-00001` })}
+        hostValue={values.fixed.includes("invoicePrefix") ? prefix : undefined}
       >
         <Input
           id="business-invoicePrefix"
@@ -220,23 +222,27 @@ export function InvoiceFields() {
               <ImageIcon className="size-5 text-muted-foreground" aria-label={t("noLogo")} />
             )}
           </div>
-          <MediaManager
-            capability="image"
-            onSelect={(file) => setValue("invoiceLogoUrl", file.url)}
-            trigger={
-              <Button id="business-invoiceLogoUrl" type="button" variant="outline">
-                {logoUrl ? t("changeLogo") : t("chooseLogo")}
-              </Button>
-            }
-          />
-          {values.invoiceLogoUrl ? (
-            <Button type="button" variant="ghost" onClick={() => setValue("invoiceLogoUrl", "")}>
-              {common("remove")}
-            </Button>
-          ) : null}
+          {values.fixed.includes("invoiceLogoUrl") ? <p className="text-body text-muted-foreground">{common("fixedByHost")}</p> : (
+            <>
+              <MediaManager
+                capability="image"
+                onSelect={(file) => setValue("invoiceLogoUrl", file.url)}
+                trigger={
+                  <Button id="business-invoiceLogoUrl" type="button" variant="outline">
+                    {logoUrl ? t("changeLogo") : t("chooseLogo")}
+                  </Button>
+                }
+              />
+              {values.invoiceLogoUrl ? (
+                <Button type="button" variant="ghost" onClick={() => setValue("invoiceLogoUrl", "")}>
+                  {common("remove")}
+                </Button>
+              ) : null}
+            </>
+          )}
         </div>
       </FieldSet>
-      <SettingsField id="business-invoiceFooterText" label={t("invoiceFooter")}>
+      <SettingsField id="business-invoiceFooterText" label={t("invoiceFooter")} hostValue={values.fixed.includes("invoiceFooterText") ? values.invoiceFooterText : undefined}>
         <Textarea
           id="business-invoiceFooterText"
           rows={3}
@@ -421,7 +427,7 @@ export function WebAddressFields() {
   const field = (key: UrlKey) => {
     const [label, help] = URL_LABELS[key];
     if (!editableOf(values).includes(key)) {
-      return <ReadOnlyValue key={key} label={t(label)} value={values[key] || t("notSet")} help={values.fixed?.includes(key) ? t("fixedByHost") : common("ownerOnly")} />;
+      return <ReadOnlyValue key={key} label={t(label)} value={values[key] || t("notSet")} help={common(values.fixed?.includes(key) ? "fixedByHost" : "ownerOnly")} />;
     }
     return (
       <SettingsField key={key} id={`platform-${key}`} label={t(label)} help={t(help)}>

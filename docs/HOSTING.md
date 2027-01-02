@@ -74,8 +74,9 @@ echo '{ "platform": { "apiUrl": "https://api.example.com", "setupTokenRequired":
   | (cd apps/api && pnpm exec wrangler secret put SCALIUS_SETTINGS)
 ```
 
-- **The web addresses** are the document `platform`: `storefrontUrl`, `apiUrl`, `dashboardUrl`, `mediaUrl`, `customerAuthCookieDomain`, `corsAllowedOrigins`, `setupTokenRequired` (first sign-up asks for the setup key) and `identityHandoff` (whole: `enabled`, `issuer`, `audience`, `jwksUrl`, `localLoginDisabled`). A field you leave out stays the merchant's.
-- The dashboard shows a fixed address as set by the hosting, and a save that would change one is refused. Nothing is written into the saved settings: `wrangler secret delete SCALIUS_SETTINGS` brings them back.
+- **The web addresses** are the document `platform`: `storefrontUrl`, `apiUrl`, `dashboardUrl`, `mediaUrl`, `customerAuthCookieDomain`, `corsAllowedOrigins`, `setupTokenRequired` (first sign-up asks for the setup key) and `identityHandoff` (whole: `enabled`, `issuer`, `audience`, `jwksUrl`, `localLoginDisabled`, `name`, `signInUrl`; [what each does](AUTOMATED-DEPLOYMENTS.md#2-trusted-external-identity-handoff)). A field you leave out stays the merchant's.
+- The dashboard shows a fixed setting of `platform` and of `business` (the store details) as its value, with the words that whoever hosts the store looks after it, and no field. Single sign-on reads "Staff sign in with {name}".
+- A save that would change a fixed field of any document is refused (400 `settings_fixed_by_host`). Nothing is written into the saved settings: `wrangler secret delete SCALIUS_SETTINGS` brings them back.
 - Secret fields cannot be fixed. A value that is not such an object fixes nothing, and `/readyz` answers 503; the operator's read of it says why.
 
 ## Email

@@ -12,9 +12,11 @@ import {
   PLATFORM_CORS_ORIGINS_MAX_COUNT,
   normalizeCookieDomain,
   normalizeIdentityHandoffConfig,
-  normalizeJwksUrl,
+  normalizeIdentityServiceUrl,
   normalizePlatformOriginUrl,
+  SIGN_IN_SERVICE_NAME_MAX_LENGTH,
 } from "@scalius/shared/platform-config";
+import { formatList } from "@scalius/shared/locale-words";
 import {
   cspSourcesAllowOrigin,
   normalizeMerchantCspSource,
@@ -36,12 +38,13 @@ import {
   trustedWebsitesQuery,
   type MediaValues,
 } from "~/lib/api-query-options/settings-screens";
-import { useMessages } from "~/i18n";
+import { getLocale, useMessages } from "~/i18n";
 import { settingsMessages } from "~/i18n/settings";
 import { advancedSettingsMessages } from "~/i18n/settings-advanced";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
-import { SettingsCard, SettingsDialog, SettingsField, SettingsRow, SettingsCardLoading } from "./SettingsPage";
+import { allFixedByHost, SettingsCard, SettingsDialog, SettingsField, SettingsRow, SettingsCardLoading } from "./SettingsPage";
+import { settingsSheet } from "./SettingsSheet";
 import { SettingsCheckbox } from "./SettingsCheckbox";
 import { queryKeys } from "~/lib/query-keys";
 import { useCommand } from "~/lib/use-command";
@@ -245,7 +248,7 @@ function usePlatformForm(toBody: (changed: ChangedBody<Platform>) => Omit<ApiBod
   });
 }
 
-type HandoffError = "ssoValueRequired" | "ssoValueInvalid" | "ssoUrlInvalid";
+type HandoffError = "ssoValueRequired" | "ssoValueInvalid" | "ssoUrlInvalid" | "ssoNameTooLong";
 
 function handoffErrors(handoff: Handoff): Partial<Record<keyof Handoff, HandoffError>> {
   const errors: Partial<Record<keyof Handoff, HandoffError>> = {};
@@ -256,9 +259,21 @@ function handoffErrors(handoff: Handoff): Partial<Record<keyof Handoff, HandoffE
       errors[key] = "ssoValueInvalid";
     }
   }
-  if (handoff.jwksUrl.trim() && !normalizeJwksUrl(handoff.jwksUrl.trim())) errors.jwksUrl = "ssoUrlInvalid";
+  for (const key of ["jwksUrl", "signInUrl"] as const) {
+    if (handoff[key].trim() && !normalizeIdentityServiceUrl(handoff[key].trim())) errors[key] = "ssoUrlInvalid";
+  }
+  if (handoff.name.trim().length > SIGN_IN_SERVICE_NAME_MAX_LENGTH) errors.name = "ssoNameTooLong";
   return errors;
 }
+
+/** In this order: what staff meet, then what its developer gives. */
+const SSO_FIELDS = [
+  { key: "name", label: "ssoName", help: "ssoNameHelp", placeholder: "Example ID" },
+  { key: "signInUrl", label: "ssoSignInUrl", help: "ssoSignInUrlHelp", placeholder: "https://id.example.com/sign-in" },
+  { key: "issuer", label: "ssoIssuer" },
+  { key: "audience", label: "ssoAudience" },
+  { key: "jwksUrl", label: "ssoKeysUrl", help: "ssoKeysUrlHelp" },
+] as const satisfies ReadonlyArray<{ key: keyof Handoff; label: string; help?: string; placeholder?: string }>;
 
 function SingleSignOnFields() {
   const t = useMessages(advancedSettingsMessages);
@@ -270,6 +285,8 @@ function SingleSignOnFields() {
         audience: handoff.audience.trim(),
         jwksUrl: handoff.jwksUrl.trim(),
         localLoginDisabled: handoff.enabled && handoff.localLoginDisabled,
+        name: handoff.name.trim(),
+        signInUrl: handoff.signInUrl.trim(),
       })),
     }),
     ({ identityHandoff }) => !identityHandoff ? [] : problemsAt(Object.fromEntries(
@@ -282,27 +299,25 @@ function SingleSignOnFields() {
   return (
     <>
       <SettingsCheckbox id="sso-enabled" label={t("ssoEnabled")} checked={handoff.enabled} onCheckedChange={(enabled) => set("enabled", enabled)} />
-      {(["issuer", "audience", "jwksUrl"] as const).map((key) => {
-        const label = key === "issuer" ? t("ssoIssuer") : key === "audience" ? t("ssoAudience") : t("ssoKeysUrl");
-        return (
-          <SettingsField
-            key={key}
-            id={`sso-${key}`}
-            label={label}
-            help={key === "jwksUrl" ? t("ssoKeysUrlHelp") : undefined}
-          >
-            <Input
-              id={`sso-${key}`}
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              value={handoff[key]}
-              aria-describedby={`sso-${key}-note`}
-              onChange={(event) => set(key, event.target.value)}
-            />
-          </SettingsField>
-        );
-      })}
+      {SSO_FIELDS.map((field) => (
+        <SettingsField
+          key={field.key}
+          id={`sso-${field.key}`}
+          label={t(field.label)}
+          help={"help" in field ? t(field.help) : undefined}
+        >
+          <Input
+            id={`sso-${field.key}`}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder={"placeholder" in field ? field.placeholder : undefined}
+            value={handoff[field.key]}
+            aria-describedby={`sso-${field.key}-note`}
+            onChange={(event) => set(field.key, event.target.value)}
+          />
+        </SettingsField>
+      ))}
       <SettingsCheckbox
         id="sso-password-off"
         label={t("ssoPasswordOff")}
@@ -334,6 +349,7 @@ function ConnectedSitesFields() {
         id="cookie-domain"
         label={t("cookieDomain")}
         help={t("cookieDomainHelp")}
+        hostValue={values.fixed.includes("customerAuthCookieDomain") ? values.customerAuthCookieDomain || t("connectedNone") : undefined}
       >
         <Input
           id="cookie-domain"
@@ -345,7 +361,7 @@ function ConnectedSitesFields() {
           onChange={(event) => setValue("customerAuthCookieDomain", event.target.value)}
         />
       </SettingsField>
-      <SettingsField id="cors-origin" label={t("corsLabel")}>
+      <SettingsField id="cors-origin" label={t("corsLabel")} hostValue={values.fixed.includes("corsAllowedOrigins") ? formatList(values.corsAllowedOrigins.map(withoutScheme), getLocale()) || t("connectedNone") : undefined}>
         <TagField
           id="cors-origin"
           label={t("corsLabel")}
@@ -404,10 +420,12 @@ export function SignInAccessCard() {
           <SettingsDialog
             title={t("ssoRow")}
             description={t("ssoDescription")}
+            layout={settingsSheet}
+            fixedByHost={allFixedByHost(data.fixed, ["identityHandoff"])}
             trigger={
               <SettingsRow
                 label={t("ssoRow")}
-                value={data.identityHandoff.enabled ? t("ssoOn") : t("ssoOff")}
+                value={!data.identityHandoff.enabled ? t("ssoOff") : data.identityHandoff.name ? t("ssoOnWith", { name: data.identityHandoff.name }) : t("ssoOn")}
                 disabled={!canEdit}
               />
             }
@@ -416,6 +434,7 @@ export function SignInAccessCard() {
           </SettingsDialog>
           <SettingsDialog
             title={t("connectedRow")}
+            fixedByHost={allFixedByHost(data.fixed, ["customerAuthCookieDomain", "corsAllowedOrigins"])}
             trigger={
               <SettingsRow
                 label={t("connectedRow")}
@@ -426,7 +445,9 @@ export function SignInAccessCard() {
           >
             <ConnectedSitesFields />
           </SettingsDialog>
-          <SetupTokenCheckbox />
+          {allFixedByHost(data.fixed, ["setupTokenRequired"])
+            ? <SettingsRow fixedByHost label={t("setupTokenLabel")} value={common(data.setupTokenRequired ? "on" : "off")} />
+            : <SetupTokenCheckbox />}
         </>
       }
     />

@@ -12,6 +12,7 @@ export const apiRefusalMessages = defineMessages({
     conflict: "This clashes with something that already exists, or it changed since you opened it. Reload and try again.",
     dashboardAddress: "Nothing was saved: the new dashboard address doesn't open your dashboard yet, and nobody could sign in there. Connect the domain first, then try again.",
     forbidden: "You don't have permission to do this. Ask a store manager.",
+    fixedByHost: "Nothing was saved: whoever hosts your store looks after this setting. Ask them if it should change.",
     notFound: "This no longer exists. Reload the page.",
     rateLimited: "Too many tries in a short time. Wait a minute, then try again.",
     refused: "That didn't go through. Check it, then try again.",
@@ -31,6 +32,7 @@ export const apiRefusalMessages = defineMessages({
     conflict: "এটি আগে থেকে থাকা কিছুর সঙ্গে মিলছে না, অথবা খোলার পর বদলে গেছে। রিলোড করে আবার চেষ্টা করুন।",
     dashboardAddress: "কিছুই সেভ হয়নি: নতুন ড্যাশবোর্ড ঠিকানায় এখনো আপনার ড্যাশবোর্ড খোলে না, তাই সেখানে কেউ সাইন ইন করতে পারতেন না। আগে ডোমেইনটি যুক্ত করুন, তারপর আবার চেষ্টা করুন।",
     forbidden: "এটি করার অনুমতি আপনার নেই। স্টোর ম্যানেজারকে বলুন।",
+    fixedByHost: "কিছুই সেভ হয়নি: আপনার স্টোর যারা হোস্ট করেন, তারাই এই সেটিংটি দেখাশোনা করেন। বদলাতে হলে তাদের বলুন।",
     notFound: "এটি আর নেই। পেজ রিলোড করুন।",
     rateLimited: "অল্প সময়ে অনেকবার চেষ্টা হয়েছে। এক মিনিট অপেক্ষা করে আবার চেষ্টা করুন।",
     refused: "এটি হয়নি। দেখে নিয়ে আবার চেষ্টা করুন।",
@@ -60,6 +62,7 @@ const BY_CODE: Readonly<Record<string, ApiRefusalKey>> = {
   forbidden: "forbidden",
   not_found: "notFound",
   rate_limited: "rateLimited",
+  settings_fixed_by_host: "fixedByHost",
   sku_taken: "skuTaken",
 };
 

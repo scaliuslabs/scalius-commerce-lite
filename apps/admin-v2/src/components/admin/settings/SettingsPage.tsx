@@ -14,7 +14,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "~/components/ui/dialog";
-import { Field } from "~/components/ui/field";
+import { Field, ReadOnlyValue } from "~/components/ui/field";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { SaveErrorBanner, SaveScope, useSaveScope, useFieldProblem, type SaveScopeState } from "../shared/SaveBar";
 import { useMessages } from "~/i18n";
@@ -178,6 +178,7 @@ export function SettingsField({
   optional,
   short,
   showNow,
+  hostValue,
   children,
 }: {
   id: string;
@@ -190,8 +191,11 @@ export function SettingsField({
   short?: boolean;
   /** Shows `error` at once, before the merchant touches the field (a value already saved that is no longer accepted). */
   showNow?: boolean;
+  /** The value in words, when the store's host fixes this setting (the document's `fixed`): it stands here, and no field. */
+  hostValue?: ReactNode;
   children: ReactNode;
 }) {
+  const t = useMessages(settingsMessages);
   // Inline errors appear once the merchant leaves the field (or presses Save),
   // never while typing. Passing through an empty field they never typed in
   // flags nothing (Baymard); Save still reveals it. A rejected save marks the
@@ -206,6 +210,7 @@ export function SettingsField({
   const wrong = error ?? server.problem;
   const clientShown = wrong && (showNow || left || server.revealed) ? wrong : null;
   const shown = clientShown ?? server.error;
+  if (hostValue !== undefined) return <ReadOnlyValue label={label} value={hostValue} help={t("fixedByHost")} />;
   // A control that does not read its `Field` (a plain button, a switch) still gets the state.
   const isControl = isValidElement<{ id?: string }>(children) && children.props.id === id;
   const control = !isControl
@@ -237,12 +242,31 @@ export function SettingsField({
   );
 }
 
-/** Shopify summary row: label, current value, chevron. Opens a dialog. */
+/** Whether the store's host fixes every one of `fields`: nothing is left to edit there. */
+export function allFixedByHost(fixed: readonly string[] | undefined, fields: readonly string[]): boolean {
+  return fields.every((field) => fixed?.includes(field));
+}
+
+/**
+ * Shopify summary row: label, current value, chevron. Opens a dialog. One the
+ * store's host fixes says who looks after it, and opens nothing.
+ */
 export function SettingsRow({
   label,
   value,
+  fixedByHost = false,
   ...props
-}: { label: ReactNode; value?: ReactNode } & ComponentPropsWithoutRef<"button">) {
+}: { label: ReactNode; value?: ReactNode; fixedByHost?: boolean } & ComponentPropsWithoutRef<"button">) {
+  const t = useMessages(settingsMessages);
+  if (fixedByHost) {
+    return (
+      <div data-fixed-by-host className="min-h-14 border-t border-border px-4 py-3 text-body first:border-t-0">
+        <p className="font-medium">{label}</p>
+        {value ? <p className="wrap-anywhere">{value}</p> : null}
+        <p className="text-muted-foreground">{t("fixedByHost")}</p>
+      </div>
+    );
+  }
   return (
     <button
       type="button"
@@ -292,6 +316,7 @@ export function SettingsDialog({
   saveLabel,
   savingLabel,
   layout,
+  fixedByHost = false,
   children,
 }: {
   /**
@@ -311,6 +336,8 @@ export function SettingsDialog({
   savedMessage?: string;
   /** Draws the content instead of the centred dialog; the sheet lives in its own module so pages without one never load it. */
   layout?: (parts: SettingsDialogParts) => ReactNode;
+  /** The store's host fixes everything in it (`allFixedByHost`): its `SettingsRow` stays, as words. */
+  fixedByHost?: boolean;
   children: ReactNode;
 }) {
   const t = useMessages(settingsMessages);
@@ -339,6 +366,7 @@ export function SettingsDialog({
       <CloseDialogContext.Provider value={() => close(state)}>{children}</CloseDialogContext.Provider>
     </>
   );
+  if (fixedByHost) return cloneElement(trigger as ReactElement<{ fixedByHost?: boolean }>, { fixedByHost });
   const actions = (state: SaveScopeState) => (
     <>
       <Button type="button" variant="outline" disabled={state.busy} onClick={() => requestClose(state)}>
