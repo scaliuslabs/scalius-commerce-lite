@@ -454,11 +454,29 @@ const createUserRoute = createRoute({
     errors: [409, 503],
 });
 
+/**
+ * Mails an invited person the link to choose their password, and says whether
+ * it left. Better Auth answers the same whatever became of the mail, so what
+ * counts is the invitation's own row: only the sender (auth.ts) writes "sent".
+ */
+async function mailSetupLink(c: Context<{ Bindings: Env }>, email: string, invitationId: string): Promise<boolean> {
+    const db = c.get("db");
+    const invitation = eq(adminInvitations.id, invitationId);
+    await db.update(adminInvitations).set({ deliveryStatus: "pending", updatedAt: new Date() }).where(invitation);
+    await createAuth(c.env, { appProviders: requestAppProviders(c) }).api
+        .requestPasswordReset({ headers: c.req.raw.headers, body: { email, redirectTo: "/auth/reset-password" } })
+        .catch(() => undefined);
+    const row = await db.select({ delivery: adminInvitations.deliveryStatus }).from(adminInvitations).where(invitation).get();
+    if (row?.delivery === "sent") return true;
+    console.warn("[Auth management] Administrator setup email delivery failed");
+    await db.update(adminInvitations).set({ deliveryStatus: "failed", expiresAt: null, updatedAt: new Date() }).where(invitation);
+    return false;
+}
+
 app.openapi(createUserRoute, async (c) => {
     const db = c.get("db");
     const sessionUser = c.get("user");
     const env = c.env;
-    const auth = createAuth(env, { appProviders: requestAppProviders(c) });
 
     const { name, email, roleId } = c.req.valid("json");
     const normalizedEmail = email.trim().toLowerCase();
@@ -496,27 +514,7 @@ app.openapi(createUserRoute, async (c) => {
         return { ...account, name: credential.name };
     });
 
-    let emailFailed = false;
-    try {
-        await auth.api.requestPasswordReset({
-            headers: c.req.raw.headers,
-            body: {
-                email: createdAdmin.email,
-                redirectTo: "/auth/reset-password",
-            },
-        });
-    } catch {
-        console.warn("[Auth management] Administrator setup email delivery failed");
-        emailFailed = true;
-        await db
-            .update(adminInvitations)
-            .set({
-                deliveryStatus: "failed",
-                expiresAt: null,
-                updatedAt: new Date(),
-            })
-            .where(eq(adminInvitations.id, createdAdmin.invitationId));
-    }
+    const emailFailed = !(await mailSetupLink(c, createdAdmin.email, createdAdmin.invitationId));
 
     if (emailFailed) {
         return created(c, {
@@ -594,24 +592,7 @@ app.openapi(resendAdminSetupRoute, async (c) => {
         throw new ConflictError("There is no pending invite to resend.");
     }
 
-    const auth = createAuth(env, { appProviders: requestAppProviders(c) });
-    try {
-        await auth.api.requestPasswordReset({
-            headers: c.req.raw.headers,
-            body: {
-                email: invitedUser.email,
-                redirectTo: "/auth/reset-password",
-            },
-        });
-    } catch {
-        await db
-            .update(adminInvitations)
-            .set({
-                deliveryStatus: "failed",
-                expiresAt: null,
-                updatedAt: new Date(),
-            })
-            .where(eq(adminInvitations.id, invitedUser.invitationId));
+    if (!(await mailSetupLink(c, invitedUser.email, invitedUser.invitationId))) {
         throw new ServiceUnavailableError("The setup email could not be sent. Check email delivery and try again.");
     }
 
