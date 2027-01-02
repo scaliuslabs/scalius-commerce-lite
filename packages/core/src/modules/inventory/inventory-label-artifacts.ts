@@ -61,6 +61,10 @@ type LabelCopy = InventoryLabelArtifactVariant & { copyIndex: number };
 type EncodedBarcode = { bits: string; displayValue: string };
 
 const MM_TO_PT = 72 / 25.4;
+/** In mm: a line of a label's words (7 pt with room for Bangla), the line of its code, and the least its bars stand high. */
+const LABEL_LINE_MM = 3.7;
+const LABEL_CODE_MM = 2.6;
+const LABEL_BARS_MM = 7;
 const CODE128_PATTERNS = [
   "212222","222122","222221","121223","121322","131222","122213","122312","132212","221213","221312","231212",
   "112232","122132","122231","113222","123122","123221","223211","221132","221231","213212","223112","312131",
@@ -226,16 +230,18 @@ function renderHtml(copies: readonly LabelCopy[], job: InventoryLabelArtifactJob
   const labelWidth = (preset.pageWidthMm - preset.marginXmm * 2 - preset.gapXmm * (preset.columns - 1)) / preset.columns;
   const labelHeight = (preset.pageHeightMm - preset.marginYmm * 2 - preset.gapYmm * (preset.rows - 1)) / preset.rows;
   const pages = Array.from({ length: pageCount }, (_, pageIndex) => {
-    const labels = cells.slice(pageIndex * capacity, (pageIndex + 1) * capacity).map((copy) => copy ? `<div class="label">
-      ${barcodeSvg(copy)}<div class="code">${escapeHtml(copy.barcode)}</div>
-      ${job.content.showProduct ? `<div class="product">${escapeHtml(copy.productName)}</div>` : ""}
-      ${job.content.showVariant && copy.optionLabel ? `<div>${escapeHtml(copy.optionLabel)}</div>` : ""}
-      <div>${job.content.showSku ? escapeHtml(copy.sku) : ""}${job.content.showSku && job.content.showPrice ? " · " : ""}${job.content.showPrice ? escapeHtml(formatPrice(copy.effectivePrice, currency, job.locale)) : ""}</div>
-    </div>` : "<div></div>").join("");
+    const labels = cells.slice(pageIndex * capacity, (pageIndex + 1) * capacity).map((copy) => copy ? `<div class="label">${barcodeSvg(copy)}<div class="code">${escapeHtml(copy.barcode)}</div>${
+      job.content.showProduct ? `<div class="product">${escapeHtml(copy.productName)}</div>` : ""}${
+      job.content.showVariant && copy.optionLabel ? `<div class="variant">${escapeHtml(copy.optionLabel)}</div>` : ""}${
+      job.content.showSku || job.content.showPrice ? `<div class="facts">${[job.content.showSku && escapeHtml(copy.sku), job.content.showPrice && `<b>${escapeHtml(formatPrice(copy.effectivePrice, currency, job.locale))}</b>`].filter(Boolean).join(" · ")}</div>` : ""
+    }</div>` : "<div></div>").join("");
     return `<section class="page"><div class="grid">${labels}</div></section>`;
   }).join("");
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Barcode labels</title><style>
-    @page{size:${preset.pageWidthMm}mm ${preset.pageHeightMm}mm;margin:0}*{box-sizing:border-box}html,body{margin:0;background:#fff;color:#09090b;font-family:Arial,sans-serif}.page{position:relative;width:${preset.pageWidthMm}mm;height:${preset.pageHeightMm}mm;break-after:page}.page:last-child{break-after:auto}.grid{position:absolute;left:${preset.marginXmm + job.alignment.xMm}mm;top:${preset.marginYmm + job.alignment.yMm}mm;display:grid;grid-template-columns:repeat(${preset.columns},${labelWidth}mm);grid-template-rows:repeat(${preset.rows},${labelHeight}mm);gap:${preset.gapYmm}mm ${preset.gapXmm}mm}.label{overflow:hidden;padding:1mm;text-align:center;font-size:7pt;line-height:1.15;${preset.cropMarks ? "border:.15mm dashed #aaa" : ""}}.label svg{display:block;width:100%;height:10mm}.code{font:6.5pt monospace}.product{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  // A Bangla letter stands taller than a Latin one: every line has room for it, and the bars take the height the words leave.
+  // The name takes as many lines as the label has beyond the bars, the code, the option and the price; then it ends in "…".
+  const nameLines = Math.min(3, Math.max(1, Math.floor((labelHeight - 2 - LABEL_CODE_MM - 2 * LABEL_LINE_MM - LABEL_BARS_MM) / LABEL_LINE_MM)));
+  return `<!doctype html><html lang="${job.locale}"><head><meta charset="utf-8"><title>Barcode labels</title><style>
+    @page{size:${preset.pageWidthMm}mm ${preset.pageHeightMm}mm;margin:0}*{box-sizing:border-box}html,body{margin:0;background:#fff;color:#000;font-family:Arial,"Noto Sans Bengali","Nirmala UI","Kohinoor Bangla",sans-serif}.page{position:relative;width:${preset.pageWidthMm}mm;height:${preset.pageHeightMm}mm;overflow:hidden;break-after:page}.page:last-of-type{break-after:auto}.grid{position:absolute;left:${preset.marginXmm + job.alignment.xMm}mm;top:${preset.marginYmm + job.alignment.yMm}mm;display:grid;grid-template-columns:repeat(${preset.columns},${labelWidth}mm);grid-template-rows:repeat(${preset.rows},${labelHeight}mm);gap:${preset.gapYmm}mm ${preset.gapXmm}mm}.label{display:flex;flex-direction:column;justify-content:center;min-width:0;padding:1mm;text-align:center;font-size:7pt;line-height:${LABEL_LINE_MM}mm;${preset.cropMarks ? "border:.15mm dashed #aaa" : ""}}.label svg{display:block;width:100%;flex:1 1 0;min-height:5mm;max-height:16mm}.code{font:6.5pt/${LABEL_CODE_MM}mm monospace}.product{font-weight:700;overflow:hidden;${nameLines === 1 ? "white-space:nowrap;text-overflow:ellipsis" : `display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${nameLines};overflow-wrap:anywhere`}}.variant{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.facts{overflow-wrap:anywhere}.facts b{white-space:nowrap}
   </style></head><body>${pages}<script>${PRINT_ON_LOAD_SCRIPT}</script></body></html>`;
 }
 

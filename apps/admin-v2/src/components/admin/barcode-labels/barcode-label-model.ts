@@ -24,40 +24,58 @@ export function getBarcodeQuietZoneModules(
   return { left: 10, right: 10 };
 }
 
-/** The two label stocks the dashboard prints: an A4 cut sheet and a 38 × 25 mm thermal roll. */
-export const LABEL_PRESETS = [
-  {
-    id: "a4",
-    pageWidthMm: 210,
-    pageHeightMm: 297,
-    columns: 3,
-    rows: 8,
-    marginXmm: 8,
-    marginYmm: 8,
-    gapXmm: 2,
-    gapYmm: 2,
-    cropMarks: true,
-  },
-  {
-    id: "thermal-38x25",
-    pageWidthMm: 38,
-    pageHeightMm: 25,
-    columns: 1,
-    rows: 1,
-    marginXmm: 1.5,
-    marginYmm: 1.5,
-    gapXmm: 0,
-    gapYmm: 0,
-    cropMarks: false,
-  },
-] as const;
-
-export type LabelPreset = (typeof LABEL_PRESETS)[number];
-export type LabelPresetId = LabelPreset["id"];
-
-export function getLabelPreset(id: LabelPresetId): LabelPreset {
-  return LABEL_PRESETS.find((preset) => preset.id === id) ?? LABEL_PRESETS[0];
+export interface LabelPreset {
+  id: LabelPresetId;
+  pageWidthMm: number;
+  pageHeightMm: number;
+  columns: number;
+  rows: number;
+  marginXmm: number;
+  marginYmm: number;
+  gapXmm: number;
+  gapYmm: number;
 }
+export type LabelPresetId = "a4" | "a4-21" | "a4-65" | "thermal-38x25" | "thermal-50x25" | "thermal-40x30" | "own";
+
+const mm = (value: number) => Math.round(value * 100) / 100;
+
+/**
+ * A ready-made A4 sticker sheet: labels of this size, 2.5 mm between the
+ * columns and none between the rows, in the middle of the sheet. That is how
+ * the sheets in the shops are cut, whoever makes them.
+ */
+const sheet = (id: LabelPresetId, columns: number, rows: number, widthMm: number, heightMm: number): LabelPreset => ({
+  id, pageWidthMm: 210, pageHeightMm: 297, columns, rows, gapXmm: 2.5, gapYmm: 0,
+  marginXmm: mm((210 - columns * widthMm - (columns - 1) * 2.5) / 2), marginYmm: mm((297 - rows * heightMm) / 2),
+});
+
+/** One label a page, as a label printer's roll has them. */
+const roll = (id: LabelPresetId, widthMm: number, heightMm: number): LabelPreset =>
+  ({ id, pageWidthMm: widthMm, pageHeightMm: heightMm, columns: 1, rows: 1, marginXmm: 1.5, marginYmm: 1.5, gapXmm: 0, gapYmm: 0 });
+
+/** The label stocks most shops have: three A4 sheets and three rolls. Any other is the shop's own size (`ownLabelPreset`). */
+export const LABEL_PRESETS: readonly LabelPreset[] = [
+  sheet("a4", 3, 8, 63.5, 33.9),
+  sheet("a4-21", 3, 7, 63.5, 38.1),
+  sheet("a4-65", 5, 13, 38.1, 21.2),
+  roll("thermal-38x25", 38, 25),
+  roll("thermal-50x25", 50, 25),
+  roll("thermal-40x30", 40, 30),
+];
+
+/** The smallest and the largest label a shop may name: what a barcode needs, and what the API prints. */
+export const OWN_LABEL_LIMITS = { widthMm: [25, 210], heightMm: [18, 297] } as const;
+export interface OwnLabelSize { widthMm: number; heightMm: number }
+export const DEFAULT_OWN_LABEL: OwnLabelSize = { widthMm: 50, heightMm: 30 };
+
+export function getLabelPreset(id: LabelPresetId, own: OwnLabelSize = DEFAULT_OWN_LABEL): LabelPreset {
+  const within = (value: number, [least, most]: readonly [number, number]) => Math.min(most, Math.max(least, mm(value) || least));
+  if (id === "own") return roll("own", within(own.widthMm, OWN_LABEL_LIMITS.widthMm), within(own.heightMm, OWN_LABEL_LIMITS.heightMm));
+  return LABEL_PRESETS.find((preset) => preset.id === id) ?? LABEL_PRESETS[0]!;
+}
+
+/** Several labels on one page: it may need lines to cut along. */
+export const isLabelSheet = (preset: LabelPreset): boolean => preset.columns * preset.rows > 1;
 
 export type BarcodeSymbol = {
   format: BarcodeRenderFormat | null;

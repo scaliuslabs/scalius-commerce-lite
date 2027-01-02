@@ -2,7 +2,7 @@ import { InlineError } from "~/components/admin/states/InlineError";
 import JsBarcode from "jsbarcode";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Plus, Printer, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { postApiV1AdminInventoryLabelsPreview } from "@scalius/api-client/sdk";
 import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { Button } from "~/components/ui/button";
@@ -26,7 +26,6 @@ import { useDebounce } from "~/hooks/use-debounce";
 import { apiData } from "~/lib/api";
 import { fetchInventory, type InventoryLabelVariant } from "~/lib/api-query-options/inventory";
 import { withDashboardBasePath } from "~/lib/dashboard-base-path";
-import { cn } from "@scalius/shared/utils";
 import { formatNumber, useLocale, useMessages } from "~/i18n";
 import { inventoryMessages } from "~/i18n/inventory";
 import { resourceMessages } from "~/i18n/resource";
@@ -34,32 +33,40 @@ import {
   buildLabelCopies,
   countLabelPages,
   DEFAULT_LABEL_CONTENT,
+  DEFAULT_OWN_LABEL,
   findCompatibleLabelPreset,
   getBarcodeFitIssue,
   getBarcodeQuietZoneModules,
+  getLabelDimensions,
   getLabelPreset,
   getLabelShortcutQuantity,
+  isLabelSheet,
   LABEL_PRESETS,
   MAX_LABEL_COPIES,
+  OWN_LABEL_LIMITS,
   resolveBarcodeSymbol,
   type BarcodeSymbol,
   type LabelContentOptions,
+  type LabelPreset,
   type LabelPresetId,
   type LabelQuantityShortcut,
+  type OwnLabelSize,
 } from "./barcode-label-model";
 import { MAX_LABEL_SKUS } from "./barcode-label-search";
 
 const PREFERENCE_KEY = "scalius:barcode-label-preferences:v1";
 const CONTENT_OPTIONS = ["showProduct", "showVariant", "showSku", "showPrice"] as const;
 
-type Preferences = { presetId: LabelPresetId; content: LabelContentOptions };
+type Preferences = { presetId: LabelPresetId; own: OwnLabelSize; cutLines: boolean; content: LabelContentOptions };
 
 function readPreferences(): Preferences {
-  const fallback: Preferences = { presetId: "a4", content: DEFAULT_LABEL_CONTENT };
+  const fallback: Preferences = { presetId: "a4", own: DEFAULT_OWN_LABEL, cutLines: true, content: DEFAULT_LABEL_CONTENT };
   try {
     const saved = JSON.parse(window.localStorage.getItem(PREFERENCE_KEY) ?? "{}") as Partial<Preferences>;
     return {
-      presetId: LABEL_PRESETS.some((preset) => preset.id === saved.presetId) ? saved.presetId! : fallback.presetId,
+      presetId: saved.presetId === "own" || LABEL_PRESETS.some((preset) => preset.id === saved.presetId) ? saved.presetId! : fallback.presetId,
+      own: { ...fallback.own, ...saved.own },
+      cutLines: saved.cutLines ?? fallback.cutLines,
       content: { ...DEFAULT_LABEL_CONTENT, ...saved.content },
     };
   } catch {
@@ -140,8 +147,15 @@ export function BarcodeLabelWorkspace({
   const search = useDebounce(searchInput, 250);
   const [printing, setPrinting] = useState(false);
   const [printError, setPrintError] = useState<string | null>(null);
-  const { presetId, content } = preferences;
-  const preset = getLabelPreset(presetId);
+  const { presetId, own, cutLines, content } = preferences;
+  const preset = useMemo(() => getLabelPreset(presetId, own), [presetId, own]);
+  const size = getLabelDimensions(preset);
+  const presetName = (candidate: LabelPreset) => {
+    if (candidate.id === "own") return t("presetOwn");
+    const sheetSize = isLabelSheet(candidate) ? getLabelDimensions(candidate) : { widthMm: candidate.pageWidthMm, heightMm: candidate.pageHeightMm };
+    const named = { width: formatNumber(sheetSize.widthMm, { maximumFractionDigits: 1 }), height: formatNumber(sheetSize.heightMm, { maximumFractionDigits: 1 }) };
+    return isLabelSheet(candidate) ? t("presetSheet", { ...named, count: candidate.columns * candidate.rows }) : t("presetRoll", named);
+  };
 
   useEffect(() => {
     try {
@@ -197,7 +211,9 @@ export function BarcodeLabelWorkspace({
       )
     : null;
   const tooMany = copies.length > MAX_LABEL_COPIES;
-  const canPrint = copies.length > 0 && !tooMany && fitIssues.size === 0;
+  const [[leastWidth, mostWidth], [leastHeight, mostHeight]] = [OWN_LABEL_LIMITS.widthMm, OWN_LABEL_LIMITS.heightMm];
+  const ownOutside = presetId === "own" && !(own.widthMm >= leastWidth && own.widthMm <= mostWidth && own.heightMm >= leastHeight && own.heightMm <= mostHeight);
+  const canPrint = copies.length > 0 && !tooMany && !ownOutside && fitIssues.size === 0;
   const labelCount = Math.min(copies.length, MAX_LABEL_COPIES);
   const pageCount = countLabelPages(labelCount, preset);
   const firstCopy = copies[0];
@@ -245,6 +261,7 @@ export function BarcodeLabelWorkspace({
     setPrinting(true);
     try {
       const variantIds = selectedVariants.map((variant) => variant.id);
+      const { id: _id, ...page } = preset;
       const response = await fetch(withDashboardBasePath("/api/v1/admin/inventory/labels/artifact"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -256,7 +273,7 @@ export function BarcodeLabelWorkspace({
           variantIds,
           quantities: Object.fromEntries(variantIds.map((id) => [id, quantities[id] ?? 0])),
           order: "selected",
-          preset,
+          preset: { ...page, cropMarks: isLabelSheet(preset) && cutLines },
           startOffset: 0,
           alignment: { xMm: 0, yMm: 0 },
           content,
@@ -389,8 +406,31 @@ export function BarcodeLabelWorkspace({
                 ariaLabel={t("labelSize")}
                 value={presetId}
                 onValueChange={(value) => setPreferences((current) => ({ ...current, presetId: value as LabelPresetId }))}
-                options={LABEL_PRESETS.map((candidate) => ({ value: candidate.id, label: t(`preset_${candidate.id}`) }))}
+                options={[...LABEL_PRESETS, getLabelPreset("own", own)].map((candidate) => ({ value: candidate.id, label: presetName(candidate) }))}
               />
+              {presetId === "own" ? (
+                <div className="grid grid-cols-2 gap-3">
+                  {(["widthMm", "heightMm"] as const).map((side) => (
+                    <div key={side} className="space-y-2">
+                      <Label htmlFor={`label-own-${side}`}>{t(side === "widthMm" ? "ownWidth" : "ownHeight")}</Label>
+                      <NumberInput
+                        id={`label-own-${side}`}
+                        value={own[side]}
+                        onValueChange={(value) => setPreferences((current) => ({ ...current, own: { ...current.own, [side]: value || 0 } }))}
+                      />
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {isLabelSheet(preset) ? (
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="label-cut-lines">{t("cutLines")}</Label>
+                    <Switch id="label-cut-lines" checked={cutLines} onCheckedChange={(checked) => setPreferences((current) => ({ ...current, cutLines: checked }))} />
+                  </div>
+                  <p className="text-body text-muted-foreground">{t("cutLinesHelp")}</p>
+                </div>
+              ) : null}
 
               <fieldset className="space-y-3">
                 <legend className="pb-2 text-body font-medium">{t("showOnLabel")}</legend>
@@ -414,6 +454,8 @@ export function BarcodeLabelWorkspace({
                 </p>
                 {tooMany ? (
                   <p className="text-body text-destructive">{t("tooManyLabels", { max: MAX_LABEL_COPIES })}</p>
+                ) : ownOutside ? (
+                  <p className="text-body text-destructive">{t("ownLimits", { least: `${formatNumber(leastWidth)} × ${formatNumber(leastHeight)}`, most: `${formatNumber(mostWidth)} × ${formatNumber(mostHeight)}` })}</p>
                 ) : fitIssues.size > 0 ? (
                   <div className="space-y-2">
                     <p className="text-body text-destructive">{t("fitIssues", { count: fitIssues.size })}</p>
@@ -424,7 +466,7 @@ export function BarcodeLabelWorkspace({
                         size="sm"
                         onClick={() => setPreferences((current) => ({ ...current, presetId: compatiblePreset.id }))}
                       >
-                        {t("usePreset", { name: t(`preset_${compatiblePreset.id}`) })}
+                        {t("usePreset", { name: presetName(compatiblePreset) })}
                       </Button>
                     ) : null}
                   </div>
@@ -444,10 +486,8 @@ export function BarcodeLabelWorkspace({
             {firstCopy ? (
               // No overflow clipping: the box keeps its label shape and grows rather than cut the price.
               <div
-                className={cn(
-                  "flex flex-col justify-center gap-1 rounded-md bg-muted p-3 text-center",
-                  preset.id === "a4" ? "aspect-2/1" : "aspect-3/2",
-                )}
+                className="flex aspect-(--label-shape) flex-col justify-center gap-1 rounded-md bg-muted p-3 text-center"
+                style={{ "--label-shape": `${size.widthMm} / ${size.heightMm}` } as CSSProperties}
               >
                 <BarcodeGraphic symbol={firstCopy.symbol} />
                 <p className="truncate font-mono text-body">{firstCopy.symbol.displayValue}</p>
