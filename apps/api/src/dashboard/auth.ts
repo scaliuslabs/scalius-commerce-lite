@@ -9,7 +9,10 @@ import { trimTrailingCharacter } from "@scalius/shared/text-scan";
  */
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { pendingAdminAuthStep } from "@scalius/shared/admin-auth-step";
-import { assertNewPassword, createAuth, twoFactorMethodsForAccount } from "@scalius/core/auth";
+import { signInReturnPath, type HandoffRefusal } from "@scalius/shared/sign-in-return";
+import { isEmailAddress } from "@scalius/shared/text-scan";
+import { joinPlatformUrl } from "@scalius/shared/platform-config";
+import { assertNewPassword, createAuth, handoffRefusalOf, hasOwnPassword, passwordIsAtSignInService, twoFactorMethodsForAccount } from "@scalius/core/auth";
 import { adminPrincipalExists } from "@scalius/core/auth/admin-setup";
 import { AppError } from "@scalius/core/errors";
 import { readStoreName } from "@scalius/core/modules/notifications";
@@ -47,6 +50,7 @@ const SESSION_STATE_PATH = "/api/auth/dashboard-session";
 const RESET_SESSION_PATH = "/api/auth/reset-session";
 const RESET_PASSWORD_SESSION_PATH = "/api/auth/reset-password-session";
 const SIGN_IN_EMAIL_PATH = "/api/auth/sign-in/email";
+const HANDOFF_PATH = "/api/auth/handoff";
 const TWO_FACTOR_PATH_PREFIX = "/api/auth/two-factor/";
 const TWO_FACTOR_VERIFY_PATHS = new Set([
   "/api/auth/two-factor/verify-totp",
@@ -103,9 +107,21 @@ async function readJson(request: Request): Promise<Record<string, unknown>> {
 
 // ── Route-guard state for the static dashboard ───────────────────────────────
 
+/** How somebody last signed in on this browser: with a password of this store, or by the sign-in service. */
+type SignInWay = "password" | "service";
+
+/** What the sign-in pages may offer. All of it is public. */
+interface SignInFacts {
+  /** Password sign-in is off while the sign-in service owns sign-in. */
+  localLoginDisabled: boolean;
+  /** The store's sign-in service, while it is on: its name ("" when it has none) and where signing in begins ("" when nobody said). */
+  service: null | { name: string; signInUrl: string };
+  lastWay?: SignInWay;
+}
+
 export interface DashboardSessionState {
   adminExists: boolean;
-  signIn: { localLoginDisabled: boolean; identityHandoffEnabled: boolean };
+  signIn: SignInFacts;
   session: null | {
     user: {
       id: string;
@@ -119,6 +135,8 @@ export interface DashboardSessionState {
       isSuperAdmin: boolean;
     };
     twoFactorVerified: boolean;
+    /** With two-step verification still to set up: this person has no password here to confirm first. */
+    withoutPassword?: true;
     /** Present only once every sign-in gate has passed. */
     permissions: string[] | null;
   };
@@ -169,9 +187,11 @@ async function readDashboardSessionState(
 ): Promise<{ state: DashboardSessionState; renewedCookie?: string }> {
   const db = getDb(env);
   const handoff = env.PLATFORM_CONFIG?.identityHandoff;
-  const signIn = {
+  const lastWay = readCookie(request, SIGN_IN_WAY_COOKIE);
+  const signIn: SignInFacts = {
     localLoginDisabled: handoff?.localLoginDisabled === true,
-    identityHandoffEnabled: handoff?.enabled === true,
+    service: handoff?.enabled ? { name: handoff.name, signInUrl: handoff.signInUrl } : null,
+    ...(lastWay === "password" || lastWay === "service" ? { lastWay } : {}),
   };
   const found = await getAdminSessionFromCookieHeader(
     db,
@@ -192,11 +212,13 @@ async function readDashboardSessionState(
   const twoFactorEnabled = user.twoFactorEnabled === true;
   const twoFactorVerified = session.twoFactorVerified === true;
   const isSuperAdmin = user.isSuperAdmin === true;
-  const passedGates = pendingAdminAuthStep(user, session) === null;
-  const [permissions, store] = await Promise.all([
+  const step = pendingAdminAuthStep(user, session);
+  const passedGates = step === null;
+  const [permissions, store, withoutPassword] = await Promise.all([
     // Native pushes recheck this answer before display; a cached grant must never outlive revocation.
     passedGates ? retryTransientD1(() => getUserPermissions(db, user.id, isSuperAdmin)).then((granted) => [...granted]) : null,
     storeFormatting(env, db),
+    step === "enroll-two-factor" ? retryTransientD1(() => hasOwnPassword(db, user.id)).then((own) => !own) : false,
   ]);
 
   const state: DashboardSessionState = {
@@ -216,6 +238,7 @@ async function readDashboardSessionState(
         isSuperAdmin,
       },
       twoFactorVerified,
+      ...(withoutPassword ? { withoutPassword } : {}),
       permissions,
     },
   };
@@ -266,11 +289,15 @@ async function rememberUsedResetToken(env: Env, token: string, userId: string): 
   }
 }
 
-/** The person behind a live reset or invite token, or null when it is used, replaced or expired. */
+/**
+ * The person behind a live reset or invite token, or null when it is used,
+ * replaced or expired, or was made before their password went to the sign-in
+ * service: asking for a new one mails them how they get in now.
+ */
 async function readResetToken(env: Env, token: string) {
   const db = getDb(env);
   const identifier = await liveResetIdentifier(token);
-  return retryTransientD1(() =>
+  const person = await retryTransientD1(() =>
     db
       .select({
         userId: userTable.id,
@@ -288,6 +315,8 @@ async function readResetToken(env: Env, token: string) {
       ))
       .get(),
   );
+  const elsewhere = person && await retryTransientD1(() => passwordIsAtSignInService(db, env.PLATFORM_CONFIG?.identityHandoff, person.userId));
+  return elsewhere ? null : person;
 }
 
 async function readInviteDetails(env: Env, email: string, invitedByUserId: string | null) {
@@ -388,6 +417,7 @@ async function resetPasswordFromSession(
     return Response.json({ status: true, signedIn: false }, { headers });
   }
   for (const cookie of signIn.headers.getSetCookie()) headers.append("Set-Cookie", cookie);
+  headers.append("Set-Cookie", signInWayCookie("password"));
   const result = await signIn.json() as { twoFactorRedirect?: boolean; twoFactorMethods?: unknown[] };
   if (result.twoFactorRedirect === true) {
     return Response.json(
@@ -550,6 +580,12 @@ const KNOWN_DEVICE_COOKIE = "__Host-scalius-staff-device";
 /** Checked on the server from the signed issue time, whatever the browser keeps. */
 const KNOWN_DEVICE_MAX_AGE_SECONDS = 180 * 24 * 60 * 60;
 
+/** Which way in the sign-in page offers first on this browser. It opens nothing and names nobody. */
+const SIGN_IN_WAY_COOKIE = "__Host-scalius-sign-in-way";
+function signInWayCookie(way: SignInWay): string {
+  return `${SIGN_IN_WAY_COOKIE}=${way}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${KNOWN_DEVICE_MAX_AGE_SECONDS}`;
+}
+
 /**
  * The only Better Auth routes the dashboard writes to. Anything else that
  * checks a password or a code through Better Auth's router (`get-totp-uri`,
@@ -629,26 +665,63 @@ async function knownDeviceCookie(env: Env, email: string, nowSeconds: number): P
 }
 
 /**
- * What an emailed code or a reset link is counted against: the sign-in
- * challenge (or the signed-in person) asking for the code, or the email asking
- * for the link. Never the network address, which a whole office shares
- * (Better Auth keeps only a far higher per-address ceiling on these routes).
+ * What an emailed code is counted against: the sign-in challenge, or the
+ * signed-in person, asking for it. Never the network address, which a whole
+ * office shares (Better Auth keeps only a far higher per-address ceiling).
  * None when there is nothing to send to: Better Auth refuses that unchecked.
  */
-async function emailSendSubject(
-  auth: ReturnType<typeof createAuth>,
-  request: Request,
-  route: string,
-  holder: SessionHolder | null,
-): Promise<{ policy: typeof STAFF_TWO_STEP_CODE_SENDS; subject: string } | null> {
-  if (route === REQUEST_PASSWORD_RESET_PATH) {
-    const raw = (await readJson(request)).email;
-    const email = typeof raw === "string" ? raw.trim().toLowerCase() : "";
-    return email ? { policy: STAFF_PASSWORD_RESET_REQUESTS, subject: email } : null;
-  }
-  if (holder) return { policy: STAFF_TWO_STEP_CODE_SENDS, subject: `user:${holder.user.id}` };
+async function codeSendSubject(auth: ReturnType<typeof createAuth>, request: Request, holder: SessionHolder | null): Promise<string | null> {
+  if (holder) return `user:${holder.user.id}`;
   const challenge = readCookie(request, (await auth.$context).createAuthCookie("two_factor").name);
-  return challenge ? { policy: STAFF_TWO_STEP_CODE_SENDS, subject: `challenge:${challenge}` } : null;
+  return challenge ? `challenge:${challenge}` : null;
+}
+
+/**
+ * "Forgot password?". Limited per address asked for, anybody's alike, and
+ * answered before the account behind it is looked at: neither the words nor
+ * the time of the answer tell a stranger who works here. Better Auth looks it
+ * up and mails afterwards, under its own far higher ceiling per network.
+ */
+async function requestPasswordReset(auth: ReturnType<typeof createAuth>, request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const raw = (await readJson(request)).email;
+  const email = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if (!isEmailAddress(email)) return json({ code: "INVALID_EMAIL", message: "Enter an email address." }, 400);
+  const { waitSeconds } = await reserveStaffAttempt(getDb(env), STAFF_PASSWORD_RESET_REQUESTS, email);
+  if (waitSeconds !== null) return tooManyAttempts(waitSeconds);
+  // Its own request, begun once the answer is on its way: the browser's is over then.
+  const headers = new Headers(request.headers);
+  headers.delete("Content-Length");
+  const lookup = new Request(request.url, { method: "POST", headers, body: JSON.stringify({ email }) });
+  ctx.waitUntil(wait(0).then(() => auth.handler(lookup)).then(
+    (sent) => { if (!sent.ok) console.warn("[auth] A password email was not sent", { status: sent.status }); },
+    (error: unknown) => console.error("[auth] A password email was not sent", { error: error instanceof Error ? error.name : "unknown" }),
+  ));
+  return json({ status: true });
+}
+
+/**
+ * What a browser that came from the sign-in service gets. Whatever refuses it
+ * (the token, a limit, a fault) opens the sign-in page with a word for what to
+ * do next: a person never reads the API's JSON. The exact reason is the
+ * operator's, in the log and, for a token the service signed, the audit row.
+ */
+async function handoffAnswer(request: Request, env: Env, answer: Promise<Response>): Promise<Response> {
+  const response = await answer.catch(() => null);
+  if (response && response.status >= 300 && response.status < 400) {
+    const signedIn = withNoStore(response);
+    signedIn.headers.append("Set-Cookie", signInWayCookie("service"));
+    return signedIn;
+  }
+  const status = response?.status ?? 500;
+  const code = ((await response?.json().catch(() => null)) as { code?: unknown } | null)?.code;
+  console.warn("[auth] handoff refused", { status, code: typeof code === "string" ? code : null });
+  const refused: HandoffRefusal = handoffRefusalOf(status, code);
+  const next = signInReturnPath(new URL(request.url).searchParams.get("return"));
+  const search = new URLSearchParams({ refused, ...(next ? { next } : {}) });
+  return new Response(null, {
+    status: 302,
+    headers: { Location: joinPlatformUrl(env.BETTER_AUTH_URL ?? "", `/auth/login?${search}`), "Cache-Control": NO_STORE },
+  });
 }
 
 type SignInGate = { refused: Response } | { email: string | null; attempts: StaffAttempt[] };
@@ -704,9 +777,9 @@ async function settleSignIn(
   if (!response.ok) return response;
   await refund();
   const mark = await knownDeviceCookie(env, gate.email, Math.floor(Date.now() / 1000));
-  if (!mark) return response;
   const headers = new Headers(response.headers);
-  headers.append("Set-Cookie", mark);
+  headers.append("Set-Cookie", signInWayCookie("password"));
+  if (mark) headers.append("Set-Cookie", mark);
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
@@ -850,6 +923,10 @@ export async function handleDashboardAuthRequest(
       return json({ code: "UNSUPPORTED_MEDIA_TYPE", message: "Send this request as JSON." }, 415);
     }
   }
+  if (method === "POST" && route === REQUEST_PASSWORD_RESET_PATH) return requestPasswordReset(auth, request, authEnv, ctx);
+  if (route === HANDOFF_PATH) {
+    return handoffAnswer(request, authEnv, runWithRetry((attempt) => auth.handler(attempt), request, false));
+  }
   const verifiesSecondFactor = method === "POST" && TWO_FACTOR_VERIFY_PATHS.has(route);
   if (verifiesSecondFactor && (await readJson(request)).trustDevice === true) {
     return json({ code: "TRUSTED_DEVICE_DISABLED", message: "Trusted-device 2FA verification is not enabled." }, 400);
@@ -870,6 +947,8 @@ export async function handleDashboardAuthRequest(
       if (holder.user.twoFactorEnabled) {
         return json({ code: "TWO_FACTOR_ALREADY_ENABLED", message: "Two-step verification is already on. Change its method in Account settings." }, 409);
       }
+      // Without a password here nothing proves the person, so this opens only where the store asks them for it.
+      if (!holder.user.mustEnrollTwoFactor && !(await hasOwnPassword(getDb(authEnv), holder.user.id))) return notAvailable();
     }
     if (provesInSession && holder) {
       const reserved = await reserveSessionProof(authEnv, holder);
@@ -879,12 +958,10 @@ export async function handleDashboardAuthRequest(
   }
 
   let sendAttempt: StaffAttempt | null = null;
-  if (method === "POST" && (route === TWO_FACTOR_SEND_PATH || route === REQUEST_PASSWORD_RESET_PATH)) {
-    const send = await emailSendSubject(auth, routed, route, holder);
-    if (send) {
-      sendAttempt = await reserveStaffAttempt(getDb(authEnv), send.policy, send.subject);
-      if (sendAttempt.waitSeconds !== null) return tooManyAttempts(sendAttempt.waitSeconds);
-    }
+  const sendTo = method === "POST" && route === TWO_FACTOR_SEND_PATH ? await codeSendSubject(auth, routed, holder) : null;
+  if (sendTo) {
+    sendAttempt = await reserveStaffAttempt(getDb(authEnv), STAFF_TWO_STEP_CODE_SENDS, sendTo);
+    if (sendAttempt.waitSeconds !== null) return tooManyAttempts(sendAttempt.waitSeconds);
   }
 
   const isSignIn = method === "POST" && route === SIGN_IN_EMAIL_PATH;

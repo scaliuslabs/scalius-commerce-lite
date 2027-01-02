@@ -11,9 +11,11 @@ import {
   normalizeCorsOrigins,
   normalizeDashboardUrl,
   normalizeIdentityHandoffConfig,
-  normalizeJwksUrl,
+  normalizeIdentityServiceUrl,
   normalizeMediaBaseUrl,
   normalizePlatformOriginUrl,
+  normalizeSignInServiceName,
+  SIGN_IN_SERVICE_NAME_MAX_LENGTH,
   type IdentityHandoffConfig,
   type PlatformConfig,
 } from "@scalius/shared/platform-config";
@@ -102,6 +104,17 @@ function requireClaimValue(label: string, value: string): string {
   return normalized.issuer;
 }
 
+function requireServiceUrl(label: string, value: string): string {
+  const trimmed = value.trim();
+  const url = trimmed ? normalizeIdentityServiceUrl(trimmed) : "";
+  if (trimmed && !url) {
+    throw new ValidationError(
+      `${label} must be an HTTPS URL without credentials or fragment. HTTP is limited to loopback development.`,
+    );
+  }
+  return url;
+}
+
 /**
  * Validates a partial identity-handoff patch against the currently stored
  * configuration so the combined state is always consistent: enabling needs an
@@ -118,15 +131,15 @@ function mergeIdentityHandoffPatch(
   const audience = patch.audience === undefined
     ? current.audience
     : requireClaimValue("Identity handoff audience", patch.audience);
-  let jwksUrl = current.jwksUrl;
-  if (patch.jwksUrl !== undefined) {
-    const trimmed = patch.jwksUrl.trim();
-    jwksUrl = trimmed ? normalizeJwksUrl(trimmed) : "";
-    if (trimmed && !jwksUrl) {
-      throw new ValidationError(
-        "Identity handoff JWKS URL must be an HTTPS URL without credentials or fragment. HTTP is limited to loopback development.",
-      );
-    }
+  const jwksUrl = patch.jwksUrl === undefined
+    ? current.jwksUrl
+    : requireServiceUrl("Identity handoff JWKS URL", patch.jwksUrl);
+  const signInUrl = patch.signInUrl === undefined
+    ? current.signInUrl
+    : requireServiceUrl("Sign-in service address", patch.signInUrl);
+  const name = patch.name === undefined ? current.name : normalizeSignInServiceName(patch.name);
+  if (patch.name?.trim() && !name) {
+    throw new ValidationError(`The sign-in service's name must be one line of at most ${SIGN_IN_SERVICE_NAME_MAX_LENGTH} characters.`);
   }
   const enabled = patch.enabled ?? current.enabled;
   if (enabled && (!issuer || !audience)) {
@@ -148,6 +161,8 @@ function mergeIdentityHandoffPatch(
     audience,
     jwksUrl,
     localLoginDisabled,
+    name,
+    signInUrl,
   });
 }
 

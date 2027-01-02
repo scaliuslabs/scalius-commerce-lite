@@ -3,12 +3,13 @@ import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import {
     BUSINESS_SOCIAL_LINKS_MAX,
+    businessDocument,
     getBusinessSettingsDocument,
     saveBusinessSettings,
     type BusinessInfo,
 } from "@scalius/core/modules/settings";
 import { ok } from "../../../utils/api-response";
-import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { fixedByHostSchema, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 
 import { normalizePublicMediaUrl } from "@scalius/shared/media-url";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -75,6 +76,7 @@ const businessInfoSchema = z.object({
 
 const businessDocumentSchema = businessInfoSchema.extend({
     revision: z.number().int().nonnegative(),
+    fixed: fixedByHostSchema,
 });
 
 const saveBusinessSchema = businessInfoSchema.partial().extend({
@@ -103,7 +105,7 @@ const getBusinessRoute = createRoute({
 
 app.openapi(getBusinessRoute, async (c) => {
     const { revision, ...settings } = await getBusinessSettingsDocument(c.get("db"));
-    return ok(c, { ...projectBusinessSettings(settings), revision });
+    return ok(c, { ...projectBusinessSettings(settings), revision, fixed: businessDocument.fixedByHost() });
 });
 
 // ─────────────────────────────────────────
@@ -128,7 +130,7 @@ app.openapi(saveBusinessRoute, async (c) => {
     const { expectedRevision, ...fields } = c.req.valid("json");
     const saved = await saveBusinessSettings(c.get("db"), fields, { expectedRevision });
 
-    return ok(c, { ...projectBusinessSettings(saved.value), revision: saved.revision });
+    return ok(c, { ...projectBusinessSettings(saved.value), revision: saved.revision, fixed: businessDocument.fixedByHost() });
 });
 
 export { app as businessSettingsRoutes };

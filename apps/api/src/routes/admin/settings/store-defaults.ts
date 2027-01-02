@@ -7,7 +7,7 @@ import { adminRouter } from "../admin-router";
 import { TIME_ZONE_MAX_LENGTH } from "@scalius/shared/commerce-time";
 import { SUPPORTED_CURRENCY_CODES } from "@scalius/shared/currency";
 import { UNIT_SYSTEMS, WEIGHT_UNITS } from "@scalius/shared/store-defaults";
-import { getStoreFormatting, saveStoreDefaults } from "@scalius/core/modules/platform";
+import { getStoreFormatting, platformDocument, saveStoreDefaults } from "@scalius/core/modules/platform";
 import { settingsMirror, withScopedReads } from "@scalius/core/settings-store";
 import { getEmailProviderReadiness } from "@scalius/core/integrations/email";
 import { isReady } from "@scalius/shared/readiness";
@@ -35,6 +35,7 @@ import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
 import { ok } from "../../../utils/api-response";
 import { rebuildCatalogProjectionsAfterWrite } from "../../../background/catalog";
 import {
+  fixedByHostSchema,
   jsonBody,
   jsonResponse,
   successEnvelope,
@@ -58,7 +59,12 @@ const storeDefaultsSchema = z.object({
   weightUnit: weightUnitSchema,
   /** The platform document's revision (store defaults live there). */
   revision: z.number().int().nonnegative(),
+  fixed: fixedByHostSchema,
 });
+
+const STORE_DEFAULT_FIELDS = ["timeZone", "unitSystem", "weightUnit"] as const;
+/** Of the platform document, this screen's part of what the host fixes. */
+const fixedStoreDefaults = () => STORE_DEFAULT_FIELDS.filter((field) => platformDocument.fixedByHost().includes(field));
 
 const storeDefaultsReadSchema = storeDefaultsSchema.extend({
   countryCode: z.string().length(2).nullable().openapi({
@@ -87,7 +93,7 @@ const getStoreDefaultsRoute = createRoute({
 });
 
 app.openapi(getStoreDefaultsRoute, async (c) => {
-  return ok(c, await getStoreFormatting(c.get("db")));
+  return ok(c, { ...await getStoreFormatting(c.get("db")), fixed: fixedStoreDefaults() });
 });
 
 const saveStoreDefaultsRoute = createRoute({
@@ -114,7 +120,7 @@ const saveStoreDefaultsRoute = createRoute({
 
 app.openapi(saveStoreDefaultsRoute, async (c) => {
   const { expectedRevision, ...patch } = c.req.valid("json");
-  return ok(c, await saveStoreDefaults(c.get("db"), patch, settingsMirror(c.env), { expectedRevision }));
+  return ok(c, { ...await saveStoreDefaults(c.get("db"), patch, settingsMirror(c.env), { expectedRevision }), fixed: fixedStoreDefaults() });
 });
 
 // ─────────────────────────────────────────

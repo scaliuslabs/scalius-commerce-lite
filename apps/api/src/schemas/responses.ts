@@ -32,6 +32,11 @@ export const jsonBody = <S extends z.ZodTypeAny>(schema: S) =>
 export const successEnvelope = <T extends z.ZodTypeAny>(dataSchema: T) =>
   z.object({ success: z.literal(true), data: dataSchema });
 
+/** On a settings document's read: its fields that are not the merchant's to change. */
+export const fixedByHostSchema = z.array(z.string().max(100)).max(100).openapi({
+  description: "The fields whoever hosts the store fixes: the values here are theirs, and a save that would change one is a 400 `settings_fixed_by_host`.",
+});
+
 /** Pagination metadata shape — shared across all paginated endpoints. */
 export const paginationSchema = z.object({
   page: z.number(),

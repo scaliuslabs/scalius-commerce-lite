@@ -36,6 +36,9 @@ export const platformDocument = defineSettingsDocument<PlatformConfig>({
         audience: z.string().max(IDENTITY_HANDOFF_CLAIM_MAX_LENGTH).default(""),
         jwksUrl: z.string().default(""),
         localLoginDisabled: z.boolean().default(false),
+        // A name or an address that is none reads as empty: it never costs the store the sign-in itself.
+        name: z.string().default(""),
+        signInUrl: z.string().default(""),
       }),
       // Store defaults: an unknown value reads as the default, never as an invalid document.
       timeZone: z.unknown(),

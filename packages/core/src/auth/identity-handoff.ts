@@ -2,10 +2,12 @@
  * Trusted external identity handoff for the dashboard (opt-in).
  *
  * An operator whose own identity provider signs staff in mints a short-lived
- * JWT and opens `GET <dashboardUrl>/api/auth/handoff?token=...`.
+ * JWT and opens `GET <dashboardUrl>/api/auth/handoff?token=...&return=...`.
  * The dashboard verifies the token, upserts the administrator by verified
  * e-mail with the mapped role, creates a normal Better Auth session, records
- * an audit row, and redirects into the dashboard. The companion
+ * an audit row, and redirects to the dashboard page `return` names, else the
+ * front page. A refusal throws here; the dashboard turns it into its sign-in
+ * page (apps/api/src/dashboard/auth.ts). The companion
  * `POST /api/auth/handoff/revoke` revokes a user's sessions (and optionally
  * suspends the account) when the external identity is removed.
  *
@@ -21,7 +23,11 @@
  *     present, must be `true`); `name` is optional;
  *   - `role` maps to dashboard authority: `owner` grants super-admin, any other
  *     value must equal an existing role name (`super_admin`, `manager`,
- *     `sales_rep`, `content_editor`, `product_specialist`, or a custom role).
+ *     `sales_rep`, `content_editor`, `product_specialist`, or a custom role);
+ *   - `sub`, when present, names the person for good: one who changed their
+ *     address there keeps their account here;
+ *   - `amr` (RFC 8176), when present without `otp`, says that no second step was
+ *     taken there: the store then asks for its own where it asks for one.
  *
  * Signing: HS256 with the HKDF-derived `IDENTITY_HANDOFF_SECRET` (the operator
  * derives the same value from `SCALIUS_SECRET`), or an asymmetric algorithm
@@ -31,10 +37,10 @@
 
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, exists, gt, lte, or, sql } from "drizzle-orm";
 import type { BetterAuthPlugin } from "better-auth";
 import type { BatchItem } from "drizzle-orm/batch";
-import { createRemoteJWKSet, customFetch, jwtVerify, SignJWT, type JWTPayload } from "jose";
+import { createRemoteJWKSet, customFetch, errors as joseErrors, jwtVerify, SignJWT, type JWTPayload } from "jose";
 import * as z from "zod";
 
 import { safeBatch, type Database } from "@scalius/database/client";
@@ -42,11 +48,13 @@ import { accessMoved } from "./rbac/access-step";
 import {
   account,
   adminIdentityHandoffEvents,
+  adminInvitations,
   roles,
   user,
   userRoles,
 } from "@scalius/database/schema";
 import { endStaffSignIns } from "./app-sign-ins";
+import { invitationCan, twoFactorRequiredFor } from "./invitation-state";
 import {
   EMPTY_IDENTITY_HANDOFF_CONFIG,
   joinPlatformUrl,
@@ -54,6 +62,7 @@ import {
 } from "@scalius/shared/platform-config";
 
 import { sha256Hex } from "@scalius/shared/hash";
+import { signInReturnPath, type HandoffRefusal } from "@scalius/shared/sign-in-return";
 
 const IDENTITY_HANDOFF_PLUGIN_ID = "identity-handoff";
 const IDENTITY_HANDOFF_PATH = "/handoff";
@@ -70,6 +79,8 @@ const IDENTITY_HANDOFF_RATE_LIMIT = { window: 60, max: 60 } as const;
 const HS256_ALGORITHMS = ["HS256"] as const;
 const JWKS_ALGORITHMS = ["RS256", "PS256", "ES256", "EdDSA"] as const;
 const MAX_TOKEN_LENGTH = 8_192;
+/** A suspension with this reason is the service's own: its next sign-in of the person ends it. */
+const SUSPENDED_BY_SERVICE = "Suspended by the identity provider";
 const MAX_USER_AGENT_LENGTH = 256;
 
 type SqliteBatchItem = BatchItem<"sqlite">;
@@ -84,6 +95,8 @@ export interface IdentityHandoffClaims {
   name: string | null;
   role: string | null;
   suspend: boolean;
+  /** The service says how the person signed in, and no one-time code was part of it. */
+  secondStepMissing: boolean;
   issuedAt: number;
   expiresAt: number;
 }
@@ -112,6 +125,22 @@ export class IdentityHandoffError extends Error {
     this.status = status;
     this.code = code;
   }
+}
+
+/** What the sign-in page is told of a refused handoff. Only an expired or used link and a suspension say what they are, and both need a token the service signed. */
+const REFUSALS: Readonly<Record<string, HandoffRefusal>> = {
+  HANDOFF_TOKEN_EXPIRED: "expired",
+  HANDOFF_TOKEN_REPLAYED: "expired",
+  HANDOFF_TOKEN_REVOKED: "expired",
+  HANDOFF_USER_SUSPENDED: "suspended",
+  // Suspended by the team while the handoff ran (Better Auth's own word at the session).
+  BANNED_USER: "suspended",
+  HANDOFF_SESSION_FAILED: "unavailable",
+  HANDOFF_KEY_UNAVAILABLE: "unavailable",
+};
+
+export function handoffRefusalOf(status: number, code: unknown): HandoffRefusal {
+  return (typeof code === "string" ? REFUSALS[code] : undefined) ?? (status === 429 || status >= 500 ? "unavailable" : "failed");
 }
 
 const encoder = new TextEncoder();
@@ -166,6 +195,7 @@ function readClaims(payload: JWTPayload): IdentityHandoffClaims {
     name: readString(payload.name, 200),
     role: readString(payload.role, 100)?.toLowerCase() ?? null,
     suspend: payload.suspend === true,
+    secondStepMissing: payload.amr !== undefined && !(Array.isArray(payload.amr) && payload.amr.includes("otp")),
     issuedAt: payload.iat,
     expiresAt: payload.exp,
   };
@@ -218,6 +248,12 @@ export async function verifyIdentityHandoffToken(
     }
   } catch (error) {
     if (error instanceof IdentityHandoffError) throw error;
+    // The signature is checked first, so only a token the service made is ever called expired.
+    if (error instanceof joseErrors.JWTExpired) throw unauthorized("HANDOFF_TOKEN_EXPIRED", "The handoff token ran out.");
+    // The service's keys could not be read: nothing was said about the token.
+    if (!(error instanceof joseErrors.JOSEError) || error instanceof joseErrors.JWKSTimeout || error.code === joseErrors.JOSEError.code) {
+      throw unauthorized("HANDOFF_KEY_UNAVAILABLE", "The identity handoff signing keys could not be read.");
+    }
     throw unauthorized("HANDOFF_TOKEN_INVALID", "The handoff token could not be verified.");
   }
 
@@ -235,6 +271,7 @@ export interface MintIdentityHandoffTokenInput {
   name?: string;
   role?: string;
   suspend?: boolean;
+  amr?: unknown;
   /** Unix seconds; defaults to now. */
   issuedAt?: number;
   /** Seconds; defaults to 60. */
@@ -256,6 +293,7 @@ export async function mintIdentityHandoffToken(input: MintIdentityHandoffTokenIn
     ...(input.name ? { name: input.name } : {}),
     ...(input.role ? { role: input.role } : {}),
     ...(input.suspend ? { suspend: true } : {}),
+    ...(input.amr === undefined ? {} : { amr: input.amr }),
   };
   let builder = new SignJWT(claims)
     .setProtectedHeader({ alg: "HS256", typ: "JWT" })
@@ -358,6 +396,52 @@ export interface IdentityHandoffResult {
   created: boolean;
   eventId: string;
   mapping: ResolvedRoleMapping;
+  /** False: the store asks this person for its own second step before anything opens. */
+  twoFactorVerified: boolean;
+}
+
+/**
+ * The staff member a token names: by address, else by the service's own
+ * lasting name for them (`sub`), so one who changed their address there is not
+ * a stranger here.
+ */
+async function findPerson(db: Database, claims: IdentityHandoffClaims, issuer: string) {
+  const person = () => db
+    .select({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      banned: user.banned,
+      banReason: user.banReason,
+      banExpires: user.banExpires,
+      isSuperAdmin: user.isSuperAdmin,
+      twoFactorEnabled: user.twoFactorEnabled,
+    })
+    .from(user);
+  const byAddress = await person().where(eq(user.email, claims.email)).get();
+  if (byAddress || !claims.subject) return byAddress;
+  return person()
+    .innerJoin(account, eq(account.userId, user.id))
+    .where(and(
+      eq(account.providerId, IDENTITY_HANDOFF_ACCOUNT_PROVIDER),
+      eq(account.issuer, issuer),
+      eq(account.accountId, claims.subject),
+    ))
+    .get();
+}
+
+/** Whether the service revoked this person after it made the token: what it gave out before is over. */
+async function revokedSince(db: Database, userId: string, issuedAt: number): Promise<boolean> {
+  return Boolean(await db
+    .select({ id: adminIdentityHandoffEvents.id })
+    .from(adminIdentityHandoffEvents)
+    .where(and(
+      eq(adminIdentityHandoffEvents.userId, userId),
+      eq(adminIdentityHandoffEvents.kind, "revoke"),
+      gt(adminIdentityHandoffEvents.createdAt, issuedAt),
+    ))
+    .limit(1)
+    .get());
 }
 
 /**
@@ -383,37 +467,54 @@ export async function performIdentityHandoff(
 
   try {
     const mapping = await resolveRoleMapping(db, claims.role);
-    const existing = await db
-      .select({
-        id: user.id,
-        name: user.name,
-        banned: user.banned,
-        banExpires: user.banExpires,
-        isSuperAdmin: user.isSuperAdmin,
-      })
-      .from(user)
-      .where(eq(user.email, claims.email))
-      .get();
+    const existing = await findPerson(db, claims, input.config.issuer);
 
     if (existing) {
+      if (await revokedSince(db, existing.id, claims.issuedAt)) {
+        throw unauthorized("HANDOFF_TOKEN_REVOKED", "This handoff token is older than the last revocation of its administrator.");
+      }
       const suspended = existing.banned && (!existing.banExpires || existing.banExpires.getTime() > now.getTime());
-      if (suspended) {
+      if (suspended && existing.banReason !== SUSPENDED_BY_SERVICE) {
         throw new IdentityHandoffError("FORBIDDEN", "HANDOFF_USER_SUSPENDED", "This administrator is suspended.");
       }
+      const mustEnrollTwoFactor = claims.secondStepMissing && !existing.twoFactorEnabled && await twoFactorRequiredFor(db, existing.id);
       const statements: SqliteBatchItem[] = [
         accessMoved(db),
         db
           .update(user)
           .set({
-            name: claims.name ?? existing.name,
+            // Theirs to change here; the service names only who has no name yet.
+            name: existing.name === existing.email ? claims.name ?? claims.email : existing.name,
+            email: claims.email,
             emailVerified: true,
             role: "admin",
             isSuperAdmin: mapping.isSuperAdmin,
             mustChangePassword: false,
-            mustEnrollTwoFactor: false,
+            mustEnrollTwoFactor,
             updatedAt: sql`unixepoch()`,
           })
           .where(eq(user.id, existing.id)),
+        // The service suspended them and sends them again; a suspension by the store's team since then stands.
+        db
+          .update(user)
+          .set({ banned: false, banReason: null, banExpires: null })
+          .where(and(eq(user.id, existing.id), eq(user.banReason, SUSPENDED_BY_SERVICE))),
+        // An invitation nobody answered left a password nobody knows: this person has none here until they choose one.
+        db.delete(account).where(and(
+          eq(account.userId, existing.id),
+          eq(account.providerId, "credential"),
+          exists(db.select({ found: sql`1` }).from(adminInvitations)
+            .where(and(eq(adminInvitations.userId, existing.id), invitationCan("accept")))),
+        )),
+        db.insert(account).values({
+          id: crypto.randomUUID(),
+          userId: existing.id,
+          accountId: claims.subject ?? claims.email,
+          providerId: IDENTITY_HANDOFF_ACCOUNT_PROVIDER,
+          issuer: input.config.issuer,
+          createdAt: now,
+          updatedAt: now,
+        }).onConflictDoNothing(),
       ];
       if (mapping.roleId) {
         // The identity provider's role claim is authoritative for handoff users.
@@ -429,8 +530,14 @@ export async function performIdentityHandoff(
         );
       }
       await safeBatch(db, statements);
-      await recordHandoffOutcome(db, eventId, "signed_in", existing.id);
-      return { userId: existing.id, created: false, eventId, mapping };
+      await recordHandoffOutcome(db, eventId, suspended ? "signed_in_after_suspension" : "signed_in", existing.id);
+      return {
+        userId: existing.id,
+        created: false,
+        eventId,
+        mapping,
+        twoFactorVerified: !(claims.secondStepMissing && (existing.twoFactorEnabled || mustEnrollTwoFactor)),
+      };
     }
 
     const userId = crypto.randomUUID();
@@ -471,7 +578,7 @@ export async function performIdentityHandoff(
     }
     await safeBatch(db, statements);
     await recordHandoffOutcome(db, eventId, "user_created", userId);
-    return { userId, created: true, eventId, mapping };
+    return { userId, created: true, eventId, mapping, twoFactorVerified: true };
   } catch (error) {
     const outcome = error instanceof IdentityHandoffError ? `rejected:${error.code}` : "failed";
     await recordHandoffOutcome(db, eventId, outcome, null).catch(() => undefined);
@@ -510,11 +617,7 @@ export async function performIdentityRevocation(
   });
 
   try {
-    const target = await db
-      .select({ id: user.id, isSuperAdmin: user.isSuperAdmin })
-      .from(user)
-      .where(eq(user.email, claims.email))
-      .get();
+    const target = await findPerson(db, claims, input.config.issuer);
     if (!target) {
       throw new IdentityHandoffError("NOT_FOUND", "HANDOFF_USER_NOT_FOUND", "No dashboard account uses that e-mail address.");
     }
@@ -532,11 +635,16 @@ export async function performIdentityRevocation(
             .update(user)
             .set({
               banned: true,
-              banReason: "Suspended by the identity provider",
+              banReason: SUSPENDED_BY_SERVICE,
               banExpires: null,
               updatedAt: sql`unixepoch()`,
             })
-            .where(and(eq(user.id, target.id), eq(user.isSuperAdmin, false))),
+            // A suspension by the store's own team stays theirs, or the service could end it.
+            .where(and(
+              eq(user.id, target.id),
+              eq(user.isSuperAdmin, false),
+              or(eq(user.banned, false), lte(user.banExpires, now)),
+            )),
         ]);
         suspended = true;
       }
@@ -577,12 +685,19 @@ interface HandoffEndpointContext<Query, Body> {
         userId: string,
         dontRememberMe?: boolean,
         override?: Record<string, unknown>,
+        /** Without it Better Auth puts a field's default over the override. */
+        overrideAll?: boolean,
       ): Promise<Record<string, unknown> | null>;
       findUserById(id: string): Promise<Record<string, unknown> | null>;
     };
   };
   json(data: Record<string, unknown>): unknown;
   redirect(url: string): unknown;
+}
+
+interface HandoffQuery {
+  token?: string;
+  return?: string;
 }
 
 export interface IdentityHandoffPluginOptions {
@@ -627,7 +742,7 @@ export function identityHandoff(options: IdentityHandoffPluginOptions): BetterAu
           // Deliberately permissive: a store that never enabled handoff must
           // answer 404, not a schema error that proves the route exists. The
           // verifier below rejects a missing or oversized token itself.
-          query: z.object({ token: z.string().max(MAX_TOKEN_LENGTH).optional() }).optional(),
+          query: z.object({ token: z.string().max(MAX_TOKEN_LENGTH).optional(), return: z.string().optional() }).optional(),
           metadata: {
             openapi: {
               description: "Sign in with an operator-minted identity handoff token",
@@ -635,7 +750,7 @@ export function identityHandoff(options: IdentityHandoffPluginOptions): BetterAu
             },
           },
         },
-        async (ctx: HandoffEndpointContext<{ token?: string } | undefined, undefined>) => {
+        async (ctx: HandoffEndpointContext<HandoffQuery | undefined, undefined>) => {
           try {
             const claims = await verifyIdentityHandoffToken(ctx.query?.token ?? "", {
               config,
@@ -649,7 +764,8 @@ export function identityHandoff(options: IdentityHandoffPluginOptions): BetterAu
             const session = await ctx.context.internalAdapter.createSession(
               result.userId,
               false,
-              { twoFactorVerified: true },
+              { twoFactorVerified: result.twoFactorVerified },
+              true,
             );
             if (!session) {
               throw new IdentityHandoffError("CONFLICT", "HANDOFF_SESSION_FAILED", "The session could not be created.");
@@ -659,8 +775,8 @@ export function identityHandoff(options: IdentityHandoffPluginOptions): BetterAu
               throw new IdentityHandoffError("CONFLICT", "HANDOFF_SESSION_FAILED", "The session could not be created.");
             }
             await setSessionCookie(ctx as never, { session, user: signedInUser } as never);
-            const destination = joinPlatformUrl(options.dashboardUrl ?? "", "/admin") || "/admin";
-            throw ctx.redirect(destination);
+            const page = signInReturnPath(ctx.query?.return) ?? "/admin";
+            throw ctx.redirect(joinPlatformUrl(options.dashboardUrl ?? "", page) || page);
           } catch (error) {
             return toApiError(error);
           }

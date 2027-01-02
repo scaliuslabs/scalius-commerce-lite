@@ -10,7 +10,7 @@ Contracts for an installer that sets up, upgrades or fronts a store without a pe
 | Field | Dashboard location |
 |-------|--------------------|
 | `setupTokenRequired` | Settings > Advanced > Sign-in and access > "Require a setup key for the first admin" |
-| `identityHandoff` (`enabled`, `issuer`, `audience`, `jwksUrl`, `localLoginDisabled`) | Settings > Advanced > Sign-in and access > "Single sign-on" |
+| `identityHandoff` (`enabled`, `issuer`, `audience`, `jwksUrl`, `localLoginDisabled`, `name`, `signInUrl`) | Settings > Advanced > Sign-in and access > "Single sign-on" |
 | `dashboardUrl` | Settings > Store details > Web addresses > "Dashboard address" |
 
 Through the API, send `PUT /api/v1/admin/settings/platform` with the fields to change and the `expectedRevision` that the `GET` returned. A stale revision is a 409. The public `GET /api/v1/platform` (no-store) returns the four origins, `setupTokenRequired` and the `identityHandoff` object.
@@ -47,15 +47,38 @@ X-Scalius-Setup-Token: <derived admin-setup value>
 
 When your identity provider owns administrator identity, administrators hold no second password. The dashboard accepts a short-lived signed token, creates a normal session from it and writes an audit row.
 
-Set `identityHandoff.issuer` and `audience` (and `jwksUrl` for asymmetric signing), then `enabled`. Optionally set `localLoginDisabled` to turn off password sign-in: it works only while the handoff is enabled, so a store cannot lock itself out.
+Set `identityHandoff.issuer` and `audience` (and `jwksUrl` for asymmetric signing), then `enabled`. Optional:
+
+| Field | Meaning |
+|-------|---------|
+| `name` | What staff read: "Sign in with {name}". At most 40 characters |
+| `signInUrl` | The `https` address where signing in begins. The sign-in page then offers a button to it beside the password fields |
+| `localLoginDisabled` | Turns off password sign-in. It works only while the handoff is enabled, so a store cannot lock itself out |
 
 | Endpoint | Method | Effect |
 |----------|--------|--------|
-| `<dashboardUrl>/api/auth/handoff?token=...` | GET | Verify the token, upsert the administrator, create a session, redirect to `<dashboardUrl>/admin` |
+| `<dashboardUrl>/api/auth/handoff?token=...&return=...` | GET | Verify the token, upsert the administrator, create a session, redirect to the dashboard page `return` names, else to `<dashboardUrl>/admin` |
 | `<dashboardUrl>/api/auth/handoff/revoke` | POST | Body `{ "token": "..." }`. Revoke all sessions of that administrator and optionally suspend the account |
 
-- The signed token is the credential; no session is needed. Each endpoint allows 60 requests a minute per address and answers 404 while the handoff is disabled.
-- The revoke response is `{ userId, sessionsRevoked, suspended, suspensionRefused }`. Revocation never suspends the store owner (`suspensionRefused: "store_owner"`).
+- The signed token is the credential; no session is needed. Each endpoint allows 60 requests a minute per address.
+- The revoke response is `{ userId, sessionsRevoked, suspended, suspensionRefused }`. Revocation never suspends the store owner (`suspensionRefused: "store_owner"`). A refusal is `{ code, message }`: 404 `HANDOFF_DISABLED` or `HANDOFF_USER_NOT_FOUND`, otherwise 401.
+
+### The page somebody wanted
+
+The button opens `signInUrl` with `return`, the dashboard page that was asked for (`/admin/orders/1001?tab=notes`; missing when there was none). Keep it while the person signs in and hand it back unchanged as `return` on the handoff address. The dashboard follows it only when it is a page of its own, so never follow it yourself.
+
+### When a handoff is refused
+
+`GET /handoff` always answers 302: a person never reads an API answer. A refusal leads to `<dashboardUrl>/auth/login?refused=<reason>`, with `next` when `return` was a good page, and the page says what to do:
+
+| `refused` | When |
+|-----------|------|
+| `expired` | The token ran out, was used before, or is older than the person's last revoke |
+| `suspended` | The store's own team suspended the person |
+| `unavailable` | The store could not answer just now: too many at once, a fault, or your keys could not be read |
+| `failed` | Everything else, a disabled handoff included |
+
+Which it was, the Worker's log says (`[auth] handoff refused`, with the code) and, for a token you signed, the audit row (`rejected:<code>`).
 
 ### Token contract
 
@@ -69,8 +92,9 @@ HS256 tokens use the derived `identity-handoff` key. With a `jwksUrl` set, the W
 | `purpose` | yes | `dashboard-handoff` to sign in, `dashboard-revoke` to revoke |
 | `email` | yes | The administrator's address. If `email_verified` is present, it must be `true` |
 | `role` | sign-in | `owner` grants store-owner authority. Any other value must equal an existing dashboard role name |
-| `sub` | no | Stored as the account id of a new administrator and in the audit row |
-| `name` | no | Display name for a new administrator |
+| `sub` | no | Your lasting id of the person. With it, somebody who changed their address with you keeps their account here |
+| `name` | no | Display name for a new administrator, who may change it here |
+| `amr` | no | How they signed in with you, a list of strings (RFC 8176). Without `otp` in it, the dashboard asks for its own code where the person has two-step verification on here or the store requires it. With `otp`, or without the claim, it does not |
 | `suspend` | revoke | `true` also suspends the account |
 
 To mint an HS256 token (`--help` lists the options, `--mode revoke` and `--suspend` among them):
@@ -84,9 +108,19 @@ pnpm auth:handoff-token \
 
 ### What a handoff does
 
-- It upserts the administrator by e-mail. The token's role replaces an existing administrator's authority, and the forced password change and 2FA enrollment flags clear. A suspended administrator is rejected.
-- The session counts as two-factor verified.
+- It upserts the administrator by e-mail. The token's role replaces an existing administrator's authority, and the forced password change and 2FA enrollment flags clear.
+- The session counts as two-factor verified, unless `amr` says otherwise.
+- A suspension that your own revoke set (`suspend: true`) ends when you send the same person again with a valid token. One that the store's team set does not, and a revoke never takes it over.
+- A revoke ends every token minted before it: `iat` must not be before the second of the revoke, so keep your clock right.
 - Inserting the audit row (`admin_identity_handoff_events`, unique on the hash of `purpose` and `jti`) is the replay guard. It records the outcome, client IP, user agent and token expiry, and is deleted 90 days after the token expired. Failed tokens leave no row.
+
+### Whose password is where
+
+Somebody who comes by your service has one password, and it is with you. Somebody the store invited under Settings > Team has a password of the store. The sign-in page offers both and says which is whose.
+
+- While the handoff is enabled, nobody whose only way in is your service gets a password in the store. "Forgot password?" answers everybody alike, and mails them how they get in, with a button to `signInUrl`.
+- **My account** says that their password and two-step verification are with you, and links to the front page of `signInUrl`'s site. Let people change both there.
+- Once the handoff is disabled, "Forgot password?" mails them a link like everybody: it is how they get in when a store moves away.
 
 ## 3. Compatibility discovery
 

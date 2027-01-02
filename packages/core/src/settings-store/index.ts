@@ -50,7 +50,7 @@ import {
 import { deps } from "../cache-deps";
 import { fixedSettingsOf } from "./fixed-settings";
 
-export { fixedSettingsOf, parseFixedSettings, runWithFixedSettings } from "./fixed-settings";
+export { parseFixedSettings, runWithFixedSettings } from "./fixed-settings";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 
@@ -69,6 +69,14 @@ export class SettingsRevisionConflictError extends AppError {
       { document, expectedRevision, currentRevision },
     );
     this.name = "SettingsRevisionConflictError";
+  }
+}
+
+/** A save that would change what the store's host fixes (`SCALIUS_SETTINGS`). Nothing was written. */
+export class SettingFixedByHostError extends AppError {
+  constructor(document: string, field: string) {
+    super(400, "settings_fixed_by_host", "Whoever hosts this store set this, so it can't be changed here.", { document, field });
+    this.name = "SettingFixedByHostError";
   }
 }
 
@@ -209,6 +217,8 @@ export interface SettingsDocument<T extends object> {
   readCached(ctx?: SettingsDocumentContext): Promise<T | null>;
   writeCached(ctx: SettingsDocumentContext | undefined, value: T): Promise<void>;
   invalidate(ctx?: SettingsDocumentContext): Promise<void>;
+  /** The fields the store's host fixes here: a screen shows them, and no field for them. */
+  fixedByHost(): Array<keyof T & string>;
 }
 
 /**
@@ -758,7 +768,7 @@ export function defineSettingsDocument<T extends object>(
     for (const field of Object.keys(fixed)) {
       if (!patched.delete(field)) continue;
       if (JSON.stringify(patch[field as keyof T]) === JSON.stringify(effective[field as keyof T])) continue;
-      throw new ValidationError(`${label} ${field} is fixed by this store's host (SCALIUS_SETTINGS) and cannot be changed here.`);
+      throw new SettingFixedByHostError(label, field);
     }
     const row = await readRow(db);
     const current = await resolveRow(row, ctx, {});
@@ -825,6 +835,7 @@ export function defineSettingsDocument<T extends object>(
       await writeCache(ctx, value);
     },
     invalidate: (ctx = {}) => forgetCache(ctx),
+    fixedByHost: () => Object.keys(fixedFields()) as Array<keyof T & string>,
   };
   return document;
 }

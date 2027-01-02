@@ -41,6 +41,10 @@ export interface IdentityHandoffConfig {
   jwksUrl: string;
   /** Hide and refuse password sign-in while the operator manages identity. */
   localLoginDisabled: boolean;
+  /** What staff read of the sign-in service ("Sign in with {name}"); "" uses words that need none. */
+  name: string;
+  /** Where signing in begins (HTTPS). Empty: the sign-in page offers passwords only. */
+  signInUrl: string;
 }
 
 export interface PlatformConfig {
@@ -95,6 +99,8 @@ export const EMPTY_IDENTITY_HANDOFF_CONFIG: Readonly<IdentityHandoffConfig> = Ob
   audience: "",
   jwksUrl: "",
   localLoginDisabled: false,
+  name: "",
+  signInUrl: "",
 });
 
 export const EMPTY_PLATFORM_CONFIG: Readonly<PlatformConfig> = Object.freeze({
@@ -142,6 +148,7 @@ export const PLATFORM_URL_MAX_LENGTH = 2_048;
 export const PLATFORM_CORS_ORIGINS_MAX_COUNT = 20;
 export const DASHBOARD_BASE_PATH_MAX_SEGMENTS = 4;
 export const IDENTITY_HANDOFF_CLAIM_MAX_LENGTH = 512;
+export const SIGN_IN_SERVICE_NAME_MAX_LENGTH = 40;
 /** Lowercase URL-safe segments only, so a prefix can never collide with a CMS slug by case. */
 const DASHBOARD_BASE_PATH_SEGMENT = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -362,11 +369,24 @@ function normalizeClaimValue(value: unknown): string {
   return trimmed;
 }
 
-/** Optional JWKS URL: HTTPS (or loopback HTTP), path allowed, no credentials or fragment. */
-export function normalizeJwksUrl(value: unknown): string {
+/** An address of the sign-in service (its keys, its sign-in page): HTTPS (or loopback HTTP), path and query allowed, no credentials or fragment. */
+export function normalizeIdentityServiceUrl(value: unknown): string {
   const parsed = parseHttpUrl(value);
   if (!parsed || parsed.hash) return "";
   return parsed.href;
+}
+
+/** The sign-in service's name on buttons and in sentences: one short line that cannot turn the words around it, or "" when it is none. */
+export function normalizeSignInServiceName(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const name = value.trim();
+  return name.length <= SIGN_IN_SERVICE_NAME_MAX_LENGTH && !/[\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069]/u.test(name) ? name : "";
+}
+
+/** The sign-in service's own front door, for what is not a sign-in to this store: its password and its second step. */
+export function signInServiceHome(config: Pick<IdentityHandoffConfig, "signInUrl">): string {
+  const parsed = parseHttpUrl(config.signInUrl);
+  return parsed ? `${parsed.origin}/` : "";
 }
 
 /**
@@ -382,8 +402,10 @@ export function normalizeIdentityHandoffConfig(raw: unknown): IdentityHandoffCon
     enabled,
     issuer,
     audience,
-    jwksUrl: normalizeJwksUrl(source.jwksUrl),
+    jwksUrl: normalizeIdentityServiceUrl(source.jwksUrl),
     localLoginDisabled: enabled && source.localLoginDisabled === true,
+    name: normalizeSignInServiceName(source.name),
+    signInUrl: normalizeIdentityServiceUrl(source.signInUrl),
   };
 }
 

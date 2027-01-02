@@ -6,6 +6,7 @@ export {
   IDENTITY_HANDOFF_MAX_TOKEN_LIFETIME_SECONDS,
   IDENTITY_HANDOFF_OWNER_ROLE,
   IdentityHandoffError,
+  handoffRefusalOf,
   identityHandoff,
   mintIdentityHandoffToken,
   performIdentityHandoff,
@@ -50,7 +51,8 @@ export type {
   ConsumedScannerTokenClaim,
 } from "./scanner-token-claims";
 export { sendStaffDeviceAllowedEmail, sendStaffPasswordChangedEmail, sendStaffTwoStepOffEmail } from "./staff-emails";
-export { INVITATION_MACHINE, invitationCan } from "./invitation-state";
+export { INVITATION_MACHINE, invitationCan, twoFactorRequiredFor } from "./invitation-state";
+export { hasOwnPassword, passwordIsAtSignInService } from "./own-password";
 export {
   buildTotpUri,
   createPendingEmailMethodChallenge,

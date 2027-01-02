@@ -4,14 +4,15 @@ import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import type { Context } from "hono";
-import { getPlatformSettingsDocument, savePlatformSettings } from "@scalius/core/modules/platform";
-import { fixedSettingsOf, settingsMirror } from "@scalius/core/settings-store";
+import { getPlatformSettingsDocument, platformDocument, savePlatformSettings } from "@scalius/core/modules/platform";
+import { settingsMirror } from "@scalius/core/settings-store";
 import {
   type PlatformConfig,
   IDENTITY_HANDOFF_CLAIM_MAX_LENGTH,
   PLATFORM_CORS_ORIGINS_MAX_COUNT,
   PLATFORM_URL_KEYS,
   PLATFORM_URL_MAX_LENGTH,
+  SIGN_IN_SERVICE_NAME_MAX_LENGTH,
   dashboardBasePathFromUrl,
   getPlatformConfigReadiness,
   normalizeDashboardUrl,
@@ -23,7 +24,7 @@ import { providerFetch } from "@scalius/core/integrations/provider-fetch";
 import { dashboardAnswersAt } from "../../../dashboard/address-proof";
 import { requestStaffUser, requireStoreOwner } from "../request-actor";
 import { ok } from "../../../utils/api-response";
-import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { fixedByHostSchema, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { readinessSchema } from "../../../schemas/readiness";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
@@ -35,6 +36,8 @@ const identityHandoffSchema = z.object({
   audience: z.string().max(IDENTITY_HANDOFF_CLAIM_MAX_LENGTH),
   jwksUrl: z.string().max(PLATFORM_URL_MAX_LENGTH),
   localLoginDisabled: z.boolean(),
+  name: z.string().max(SIGN_IN_SERVICE_NAME_MAX_LENGTH).openapi({ description: "What staff read of the sign-in service: \"Sign in with {name}\". Optional." }),
+  signInUrl: z.string().max(PLATFORM_URL_MAX_LENGTH).openapi({ description: "The https address where signing in begins; the dashboard's sign-in page opens it with `return`, the page wanted. Empty: passwords only." }),
 });
 
 const platformSettingsSchema = z.object({
@@ -64,8 +67,7 @@ const platformSettingsResponseSchema = platformSettingsSchema.extend({
   }),
   /** Runtime base path ("" at a host root) derived from the stored dashboard URL. */
   dashboardBasePath: z.string(),
-  /** The fields this store's host fixes (`SCALIUS_SETTINGS`): the values above are its own, and a save cannot change them. */
-  fixed: z.array(z.string()),
+  fixed: fixedByHostSchema,
 });
 
 const updatePlatformSettingsSchema = platformSettingsSchema
@@ -91,7 +93,7 @@ function respond(
       mediaUrl: effective?.mediaUrl ?? stored.mediaUrl,
     },
     dashboardBasePath: dashboardBasePathFromUrl(stored.dashboardUrl),
-    fixed: Object.keys(fixedSettingsOf("platform") ?? {}),
+    fixed: platformDocument.fixedByHost(),
   });
 }
 

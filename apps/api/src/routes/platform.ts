@@ -24,6 +24,9 @@ const publicPlatformConfigSchema = z.object({
     audience: z.string(),
     jwksUrl: z.string(),
     localLoginDisabled: z.boolean(),
+    /** What the sign-in page shows anybody: the service's name and where signing in begins. */
+    name: z.string(),
+    signInUrl: z.string(),
   }),
 });
 

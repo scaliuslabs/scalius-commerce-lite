@@ -9,6 +9,7 @@ import { adminRouter } from "./admin-router";
 import type { Context } from "hono";
 import { ADMIN_SETUP_TOKEN_HEADER } from "@scalius/shared/setup-token";
 import { settingsMirror } from "@scalius/core/settings-store";
+import { signInServiceHome } from "@scalius/shared/platform-config";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
 import { and, asc, desc, eq, gt, inArray, isNotNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { getCookies, parseSetCookieHeader, splitSetCookieHeader } from "better-auth/cookies";
@@ -65,7 +66,9 @@ import {
     sendStaffPasswordChangedEmail,
     sendStaffTwoStepOffEmail,
     INVITATION_MACHINE,
+    hasOwnPassword,
     invitationCan,
+    twoFactorRequiredFor,
     type ClaimedAdminSetup,
 } from "@scalius/core/auth";
 import { RESET_LINK_PREFIX, RESET_TOKEN_MARKER_TTL_MS, liveResetTokenHash, resetTokenMarkerIdentifierForHash } from "@scalius/core/auth/reset-token-markers";
@@ -747,6 +750,8 @@ app.openapi(deleteUserRoute, async (c) => {
     }
 });
 
+const SUSPENDED_BY_TEAM = "Store access suspended by an administrator";
+
 const setAdminSuspensionRoute = createRoute({
     method: "post",
     path: "/users/{id}/suspension",
@@ -804,6 +809,8 @@ app.openapi(setAdminSuspensionRoute, async (c) => {
     }
 
     if (target.banned === suspended) {
+        // Suspended by the sign-in service until now: from here on it is the team's, which the service cannot end.
+        if (suspended) await db.update(user).set({ banReason: SUSPENDED_BY_TEAM }).where(and(eq(user.id, userId), eq(user.banned, true)));
         return ok(c, {
             message: suspended ? "Administrator is already suspended" : "Administrator is already active",
             suspended,
@@ -880,7 +887,7 @@ app.openapi(setAdminSuspensionRoute, async (c) => {
             db.update(user)
                 .set({
                     banned: true,
-                    banReason: "Store access suspended by an administrator",
+                    banReason: SUSPENDED_BY_TEAM,
                     banExpires: null,
                     updatedAt: sql`unixepoch()`,
                 })
@@ -1749,21 +1756,6 @@ app.openapi(update2faMethodRoute, async (c) => {
     return ok(c, {});
 });
 
-/**
- * Whether the store requires two-step verification for this person. Staff the
- * store invited enrol at their first sign-in and may never turn it off (the
- * README's "required for invited admins"); the first admin and manually
- * created admins may. A revoked invitation does not count.
- */
-function twoFactorRequiredFor(db: Database, userId: string) {
-    return db
-        .select({ id: adminInvitations.id })
-        .from(adminInvitations)
-        .where(and(eq(adminInvitations.userId, userId), ne(adminInvitations.status, "revoked")))
-        .get()
-        .then(Boolean);
-}
-
 const twoFactorRequired = () => new AppError(
     403,
     "TWO_FACTOR_REQUIRED",
@@ -2284,6 +2276,10 @@ const getAccountSecurityRoute = createRoute({
             isSuperAdmin: z.boolean(),
             /** The store requires two-step verification for this person (invited staff): it can't be turned off. */
             twoFactorRequired: z.boolean(),
+            /** False: this person has no password of this store to change or to confirm with. */
+            hasPassword: z.boolean(),
+            /** The sign-in service staff come by, while it is on: its name ("" when it has none) and its own front page ("" when unknown). */
+            signInService: z.object({ name: z.string(), url: z.string() }).nullable(),
         }))),
     }
 });
@@ -2291,7 +2287,8 @@ const getAccountSecurityRoute = createRoute({
 app.openapi(getAccountSecurityRoute, async (c) => {
     const db = c.get("db");
     const sessionUser = c.get("user");
-    const [dbUser, required] = await Promise.all([
+    const service = c.env.PLATFORM_CONFIG?.identityHandoff;
+    const [dbUser, required, hasPassword] = await Promise.all([
         db
             .select({
                 twoFactorMethod: user.twoFactorMethod,
@@ -2301,12 +2298,15 @@ app.openapi(getAccountSecurityRoute, async (c) => {
             .where(eq(user.id, sessionUser.id))
             .get(),
         twoFactorRequiredFor(db, sessionUser.id),
+        hasOwnPassword(db, sessionUser.id),
     ]);
 
     return ok(c, {
         twoFactorMethod: dbUser?.twoFactorMethod || null,
         isSuperAdmin: dbUser?.isSuperAdmin ?? false,
         twoFactorRequired: required,
+        hasPassword,
+        signInService: service?.enabled ? { name: service.name, url: signInServiceHome(service) } : null,
     });
 });
 

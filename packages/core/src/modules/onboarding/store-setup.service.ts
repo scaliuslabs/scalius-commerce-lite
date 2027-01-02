@@ -223,6 +223,18 @@ export function resolveStoreSetup(input: StoreSetupInput, current: StoreSetupVal
     return { storeName, countryCode, currencyCode, locale, timeZone, unitSystem, weightUnit };
 }
 
+/** What the store's host fixes stays as it is: setup never stops at a value the merchant cannot change. */
+function keepHostsValues(values: StoreSetupValues, current: StoreSetupValues): StoreSetupValues {
+    const platform = platformDocument.fixedByHost();
+    const units = platform.includes("unitSystem") || platform.includes("weightUnit");
+    return {
+        ...values,
+        ...(businessDocument.fixedByHost().includes("companyName") ? { storeName: current.storeName } : {}),
+        ...(platform.includes("timeZone") ? { timeZone: current.timeZone } : {}),
+        ...(units ? { unitSystem: current.unitSystem, weightUnit: current.weightUnit } : {}),
+    };
+}
+
 export interface StoreSetupResult {
     values: StoreSetupValues;
     /** The backup market's price increment changed: catalogue projections need a rebuild. */
@@ -241,7 +253,7 @@ export async function applyStoreSetup(
 ): Promise<StoreSetupResult> {
     const status = await getStoreSetupStatus(db);
     if (!status.needed) throw storeSetupDone();
-    const values = resolveStoreSetup(input, status.current);
+    const values = keepHostsValues(resolveStoreSetup(input, status.current), status.current);
     if (status.currencyLocked && values.currencyCode !== status.current.currencyCode) {
         throw new ConflictError(`Products or delivery methods are priced in ${status.current.currencyCode}, so the currency can't change here. Change it in Settings → Store details after removing them.`);
     }

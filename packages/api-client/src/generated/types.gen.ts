@@ -14856,6 +14856,8 @@ export type GetApiV1PlatformResponses = {
                 audience: string;
                 jwksUrl: string;
                 localLoginDisabled: boolean;
+                name: string;
+                signInUrl: string;
             };
         };
     };
@@ -71510,6 +71512,10 @@ export type GetApiV1AdminSettingsBusinessResponses = {
                 iconUrl?: string;
             }>;
             revision: number;
+            /**
+             * The fields whoever hosts the store fixes: the values here are theirs, and a save that would change one is a 400 `settings_fixed_by_host`.
+             */
+            fixed: Array<string>;
         };
     };
 };
@@ -71629,6 +71635,10 @@ export type PostApiV1AdminSettingsBusinessResponses = {
                 iconUrl?: string;
             }>;
             revision: number;
+            /**
+             * The fields whoever hosts the store fixes: the values here are theirs, and a save that would change one is a 400 `settings_fixed_by_host`.
+             */
+            fixed: Array<string>;
         };
     };
 };
@@ -72936,6 +72946,14 @@ export type GetApiV1AdminSettingsPlatformResponses = {
                 audience: string;
                 jwksUrl: string;
                 localLoginDisabled: boolean;
+                /**
+                 * What staff read of the sign-in service: "Sign in with {name}". Optional.
+                 */
+                name: string;
+                /**
+                 * The https address where signing in begins; the dashboard's sign-in page opens it with `return`, the page wanted. Empty: passwords only.
+                 */
+                signInUrl: string;
             };
             revision: number;
             readiness: {
@@ -72954,6 +72972,9 @@ export type GetApiV1AdminSettingsPlatformResponses = {
                 mediaUrl: string;
             };
             dashboardBasePath: string;
+            /**
+             * The fields whoever hosts the store fixes: the values here are theirs, and a save that would change one is a 400 `settings_fixed_by_host`.
+             */
             fixed: Array<string>;
         };
     };
@@ -72976,6 +72997,14 @@ export type PutApiV1AdminSettingsPlatformData = {
             audience?: string;
             jwksUrl?: string;
             localLoginDisabled?: boolean;
+            /**
+             * What staff read of the sign-in service: "Sign in with {name}". Optional.
+             */
+            name?: string;
+            /**
+             * The https address where signing in begins; the dashboard's sign-in page opens it with `return`, the page wanted. Empty: passwords only.
+             */
+            signInUrl?: string;
         };
         expectedRevision: number;
     };
@@ -73048,6 +73077,14 @@ export type PutApiV1AdminSettingsPlatformResponses = {
                 audience: string;
                 jwksUrl: string;
                 localLoginDisabled: boolean;
+                /**
+                 * What staff read of the sign-in service: "Sign in with {name}". Optional.
+                 */
+                name: string;
+                /**
+                 * The https address where signing in begins; the dashboard's sign-in page opens it with `return`, the page wanted. Empty: passwords only.
+                 */
+                signInUrl: string;
             };
             revision: number;
             readiness: {
@@ -73066,6 +73103,9 @@ export type PutApiV1AdminSettingsPlatformResponses = {
                 mediaUrl: string;
             };
             dashboardBasePath: string;
+            /**
+             * The fields whoever hosts the store fixes: the values here are theirs, and a save that would change one is a 400 `settings_fixed_by_host`.
+             */
             fixed: Array<string>;
         };
     };
@@ -73178,6 +73218,10 @@ export type GetApiV1AdminSettingsStoreDefaultsResponses = {
             weightUnit: 'g' | 'kg' | 'oz' | 'lb';
             revision: number;
             /**
+             * The fields whoever hosts the store fixes: the values here are theirs, and a save that would change one is a 400 `settings_fixed_by_host`.
+             */
+            fixed: Array<string>;
+            /**
              * The store's country (the backup market's, ISO 3166-1 alpha-2): numbers and dates are written, and weeks start, as there (CLDR). Null before the store has a market country.
              */
             countryCode: string | null;
@@ -73273,6 +73317,10 @@ export type PostApiV1AdminSettingsStoreDefaultsResponses = {
              */
             weightUnit: 'g' | 'kg' | 'oz' | 'lb';
             revision: number;
+            /**
+             * The fields whoever hosts the store fixes: the values here are theirs, and a save that would change one is a 400 `settings_fixed_by_host`.
+             */
+            fixed: Array<string>;
         };
     };
 };
@@ -77365,6 +77413,10 @@ export type GetApiV1AdminSettingsEmailResponses = {
                 };
             };
             revision: number;
+            /**
+             * The fields whoever hosts the store fixes: the values here are theirs, and a save that would change one is a 400 `settings_fixed_by_host`.
+             */
+            fixed: Array<string>;
         };
     };
 };
@@ -93807,6 +93859,11 @@ export type GetApiV1AdminAuthAccountSecurityResponses = {
             twoFactorMethod: string | null;
             isSuperAdmin: boolean;
             twoFactorRequired: boolean;
+            hasPassword: boolean;
+            signInService: {
+                name: string;
+                url: string;
+            } | null;
         };
     };
 };

@@ -1,5 +1,6 @@
 // src/lib/auth.ts
 import { betterAuth } from "better-auth/minimal";
+import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { twoFactor, admin } from "better-auth/plugins";
 import { and, eq, ne, sql } from "drizzle-orm";
@@ -13,6 +14,7 @@ import {
 } from "@scalius/shared/platform-config";
 import { mayHaveGone, sendFailureOf, type AppProviders } from "../integrations/provider-port";
 import { identityHandoff } from "./identity-handoff";
+import { passwordIsAtSignInService } from "./own-password";
 import { createTwoFactorRecoveryCodeStorage, generateRecoveryCodes } from "./two-factor-method-challenge";
 import { onlyTheAuthenticatorInUse, twoStepCodePurpose } from "./authenticator-in-use";
 import {
@@ -21,6 +23,7 @@ import {
   sendStaffPasswordChangedEmail,
   staffInviteEmail,
   staffPasswordResetEmail,
+  staffSignInServiceEmail,
   staffTwoStepCodeEmail,
 } from "./staff-emails";
 import {
@@ -33,6 +36,7 @@ import { STAFF_SESSION_TTL_SECONDS } from "./staff-session";
 import { BETTER_AUTH_RESET_PREFIX, RESET_LINK_PREFIX, liveResetIdentifier } from "./reset-token-markers";
 import { retryTransientD1 } from "../utils/transient-d1";
 import { readStoreName, sendCodeEmail, sendEmailUnderPause } from "../modules/notifications";
+import { readStaffLanguage } from "../modules/settings";
 import { startsWithText } from "../utils/text-match";
 import { INVITATION_MACHINE, invitationCan } from "./invitation-state";
 import { endStaffDevices } from "./app-sign-ins";
@@ -150,6 +154,17 @@ export function createAuth(env: Env, options: CreateAuthOptions = {}) {
       }) => {
         if (!dashboardUrl) {
           throw new Error("BETTER_AUTH_URL is required for password reset links");
+        }
+        // Their password is at the sign-in service: the mail says so, and the link Better Auth just made goes.
+        if (await passwordIsAtSignInService(db, handoffConfig, user.id)) {
+          await db.delete(schema.verification).where(and(
+            startsWithText(schema.verification.identifier, RESET_LINK_PREFIX),
+            eq(schema.verification.value, user.id),
+          ));
+          const [store, language] = await Promise.all([readStoreName(db), readStaffLanguage(db, user.id)]);
+          const message = staffSignInServiceEmail({ store, name: user.name, service: handoffConfig, language });
+          await sendCodeEmail(db, { startedBy: "visitor", to: user.email, ...message }, emailRuntimeContext, { askAlways: true });
+          return;
         }
         const inviteState = await db
           .select({
@@ -271,6 +286,19 @@ export function createAuth(env: Env, options: CreateAuthOptions = {}) {
         }
       },
     },
+    // The one place a password comes into being through Better Auth, whichever
+    // of its routes asks: none for somebody whose password is at the sign-in service.
+    databaseHooks: {
+      account: {
+        create: {
+          before: async (row: { providerId: string; userId: string }) => {
+            if (row.providerId === "credential" && await passwordIsAtSignInService(db, handoffConfig, row.userId)) {
+              throw new APIError("FORBIDDEN", { code: "PASSWORD_AT_SIGN_IN_SERVICE", message: "This person signs in with the store's sign-in service and has no password here." });
+            }
+          },
+        },
+      },
+    },
     // A reset or invite token is a bearer secret mailed in a link: only its
     // hash is stored (reset-token-markers.ts). Other identifiers name rows
     // that a signed cookie or a session already guards.
@@ -347,6 +375,8 @@ export function createAuth(env: Env, options: CreateAuthOptions = {}) {
     plugins: [
       twoFactor({
         issuer: appName,
+        // Who has a password proves it; who has none here (the sign-in service has it) has none to prove.
+        allowPasswordless: true,
         totpOptions: {
           digits: 6,
           period: 30,

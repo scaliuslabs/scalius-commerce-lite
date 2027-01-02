@@ -4,9 +4,10 @@
 
 import type { Database } from "@scalius/database/client";
 import { escapeHtml } from "@scalius/shared/html-escape";
-import { joinPlatformUrl } from "@scalius/shared/platform-config";
+import { joinPlatformUrl, type IdentityHandoffConfig } from "@scalius/shared/platform-config";
 import { sendFailureOf, type AppProviders } from "../integrations/provider-port";
 import { readStoreName } from "../modules/notifications";
+import type { StaffLanguage } from "../modules/settings";
 
 export const STAFF_INVITE_TTL_SECONDS = 7 * 24 * 60 * 60;
 export const PASSWORD_RESET_TTL_SECONDS = 60 * 60;
@@ -26,11 +27,15 @@ interface Layout {
   action?: { label: string; href: string };
   after?: string[];
   footer: string;
+  /** What the words are in; English. */
+  language?: StaffLanguage;
 }
+
+const OR_OPEN = { en: "Or open this link:", bn: "অথবা এই লিংকটি খুলুন:" } as const satisfies Record<StaffLanguage, string>;
 
 function render(subject: string, layout: Layout): StaffEmail {
   const paragraph = (text: string) => `<p style="margin:0 0 16px;">${escapeHtml(text)}</p>`;
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head>
+  const html = `<!doctype html><html lang="${layout.language ?? "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head>
 <body style="margin:0;background:#ffffff;">
 <div role="main" style="max-width:560px;margin:0 auto;padding:24px 20px;overflow-wrap:anywhere;color:#202124;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;">
 ${layout.store ? `<p style="margin:0 0 20px;font-size:18px;font-weight:600;">${escapeHtml(layout.store)}</p>` : ""}
@@ -39,7 +44,7 @@ ${paragraph(layout.greeting)}
 ${layout.lines.map(paragraph).join("\n")}
 ${layout.code ? `<p style="margin:0 0 16px;font-size:32px;font-weight:600;letter-spacing:6px;font-family:Menlo,Consolas,monospace;">${escapeHtml(layout.code)}</p>` : ""}
 ${layout.action ? `<p style="margin:24px 0;"><a href="${escapeHtml(layout.action.href)}" style="display:inline-block;padding:12px 20px;background:#202124;color:#ffffff;text-decoration:none;border-radius:6px;">${escapeHtml(layout.action.label)}</a></p>
-<p style="margin:0 0 16px;color:#5f6368;font-size:14px;">Or open this link: <span style="word-break:break-all;">${escapeHtml(layout.action.href)}</span></p>` : ""}
+<p style="margin:0 0 16px;color:#5f6368;font-size:14px;">${OR_OPEN[layout.language ?? "en"]} <span style="word-break:break-all;">${escapeHtml(layout.action.href)}</span></p>` : ""}
 ${(layout.after ?? []).map(paragraph).join("\n")}
 <p style="margin:24px 0 0;padding-top:16px;border-top:1px solid #dadce0;color:#5f6368;font-size:14px;">${escapeHtml(layout.footer)}</p>
 </div></body></html>`;
@@ -85,6 +90,72 @@ export function staffPasswordResetEmail(input: { store: string | null; name: str
     action: { label: "Reset password", href: input.link },
     after: ["This link works once and expires in 1 hour."],
     footer: "If you didn't ask for this, you can ignore this email. Your password won't change.",
+  });
+}
+
+const SIGN_IN_SERVICE_COPY = {
+  en: {
+    subject: (place: string) => `How to open ${place}`,
+    greeting: (name: string) => `Hi ${name},`,
+    place: "your store",
+    named: {
+      heading: (service: string) => `You sign in with ${service}`,
+      line: (place: string, service: string) => `You open ${place} with ${service}. You have no separate password for the store, so there is nothing to reset here.`,
+      forgot: (service: string) => `Forgot your ${service} password? Change it at ${service}.`,
+      action: (service: string) => `Sign in with ${service}`,
+    },
+    unnamed: {
+      heading: "You don't need a password here",
+      line: (place: string) => `You open ${place} from another sign-in page, with the account you have there. You have no separate password for the store, so there is nothing to reset here.`,
+      forgot: "Forgot the password of that account? Change it there.",
+      action: "Go to the sign-in page",
+    },
+    footer: "If you didn't ask for this, you can ignore this email. Nothing has changed.",
+  },
+  bn: {
+    subject: (place: string) => `${place} যেভাবে খুলবেন`,
+    greeting: (name: string) => `হ্যালো ${name},`,
+    place: "আপনার স্টোর",
+    named: {
+      heading: (service: string) => `আপনি ${service} দিয়ে সাইন ইন করেন`,
+      line: (place: string, service: string) => `${place} আপনি ${service} দিয়ে খোলেন। স্টোরের আলাদা কোনো পাসওয়ার্ড আপনার নেই, তাই এখানে রিসেট করার কিছু নেই।`,
+      forgot: (service: string) => `${service}-এর পাসওয়ার্ড ভুলে গেছেন? সেটি ${service}-এ গিয়ে বদলান।`,
+      action: (service: string) => `${service} দিয়ে সাইন ইন করুন`,
+    },
+    unnamed: {
+      heading: "এখানে আপনার পাসওয়ার্ড লাগে না",
+      line: (place: string) => `${place} আপনি অন্য একটি সাইন-ইন পেজ থেকে, সেখানকার অ্যাকাউন্ট দিয়ে খোলেন। স্টোরের আলাদা কোনো পাসওয়ার্ড আপনার নেই, তাই এখানে রিসেট করার কিছু নেই।`,
+      forgot: "সেই অ্যাকাউন্টের পাসওয়ার্ড ভুলে গেছেন? সেখানে গিয়ে বদলান।",
+      action: "সাইন-ইন পেজে যান",
+    },
+    footer: "আপনি এটি না চেয়ে থাকলে ইমেইলটি উপেক্ষা করুন। কিছুই বদলায়নি।",
+  },
+} as const;
+
+/**
+ * "Forgot password?" from somebody whose password is at the sign-in service:
+ * how they get in, and no link that would make a second password.
+ */
+export function staffSignInServiceEmail(input: {
+  store: string | null;
+  name: string;
+  service: Pick<IdentityHandoffConfig, "name" | "signInUrl">;
+  language: StaffLanguage | null;
+}): StaffEmail {
+  const language = input.language ?? "en";
+  const copy = SIGN_IN_SERVICE_COPY[language];
+  const place = input.store ?? copy.place;
+  const { name: service, signInUrl } = input.service;
+  const label = service ? copy.named.action(service) : copy.unnamed.action;
+  return render(copy.subject(place), {
+    store: input.store,
+    language,
+    heading: service ? copy.named.heading(service) : copy.unnamed.heading,
+    greeting: copy.greeting(input.name),
+    lines: [service ? copy.named.line(place, service) : copy.unnamed.line(place)],
+    action: signInUrl ? { label, href: signInUrl } : undefined,
+    after: [service ? copy.named.forgot(service) : copy.unnamed.forgot],
+    footer: copy.footer,
   });
 }
 

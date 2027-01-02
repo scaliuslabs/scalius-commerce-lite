@@ -34,7 +34,7 @@ import { createRoute } from "../../../openapi/route";
 import { requireChosenServiceAnswers } from "../../../plugins/provider-adoption";
 import { assertAppProviderInstalled, requestAppProviders } from "../../../plugins/providers/app-providers";
 import { requestProviderRuntime } from "../../../plugins/providers/runtime";
-import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { fixedByHostSchema, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { AppError, ValidationError } from "../../../utils/api-error";
 import { ok } from "../../../utils/api-response";
 import { getCredentialEncryptionKey, requireEncryptionKey } from "../../../utils/encryption-key";
@@ -94,6 +94,7 @@ app.openapi(createRoute({
             replyTo: z.string().nullable().openapi({ description: "Where answers go: the contact email of the store's details." }),
             rows: z.object({ store: rowSchema, marketing: rowSchema }),
             revision: revisionSchema,
+            fixed: fixedByHostSchema,
         }))),
     },
 }), async (c) => {
@@ -112,6 +113,7 @@ app.openapi(createRoute({
         replyTo: settings.replyTo ?? null,
         rows: { store: rowOf(store), marketing: rowOf(marketing) },
         revision,
+        fixed: emailDocument.fixedByHost(),
     });
 });
 
