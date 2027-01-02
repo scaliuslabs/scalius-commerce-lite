@@ -3,8 +3,6 @@
 // in the order insert by every writer and read flat by every reader
 // (`shippingAddress` is the first line, as before).
 import { orders } from "@scalius/database/schema";
-import { formatAddressInline } from "@scalius/shared/address";
-import { orderDisplayAddress } from "./billing-display";
 import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
 import { resolveAddressWithLocation, type AddressInput, type ResolvedAddress } from "../customers";
 import type { DeliveryHierarchyLocation } from "@scalius/shared/address";
@@ -131,14 +129,6 @@ export function buyerOrderShippingAddress(row: OrderShippingAddressFields): Omit
         zoneName: row.zoneName,
         areaName: row.areaName,
     };
-}
-
-/** One line: a Bangladesh address reads as it always has (line, area, thana, city). */
-export function formatOrderShippingAddress(
-    fields: Partial<OrderShippingAddressFields>,
-    options: { countryName?: (code: string) => string } = {},
-): string {
-    return formatAddressInline(orderDisplayAddress(fields), options);
 }
 
 /** The address fields a staff, agent or checkout order write sends (`shipping*` plus Bangladesh's ids). */
