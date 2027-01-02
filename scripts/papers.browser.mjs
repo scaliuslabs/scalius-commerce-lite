@@ -136,7 +136,7 @@ function purchaseOrders() {
     }, { name: "Uttara warehouse", addressLine1: "Plot 9, Sector 7", addressLine2: null, city: "Dhaka", postalCode: "1230", countryCode: "BD", phone: "01999-000111", isDefault: false }, { letterhead: SHOP, accent: null, language, country: "BD", timeZone: "Asia/Dhaka" }),
     sheet: SHEETS.a4, side: 12, pages: [2, 3], onEverySheet: ["PO1001"], numbered: true, never: ["Only staff see this"],
     lines: [
-      { anywhere: [["Dhaka Ghor"], ["Tangail Weavers Cooperative", "Uttara warehouse"], ["Plot 9, Sector 7"]] },
+      { anywhere: [["Dhaka Ghor"], ["Tangail Weavers Cooperative"], ["Uttara warehouse"], ["Plot 9, Sector 7"]] },
       ...lines.map((line, index) => [`${String(index + 1).padStart(3, "0")}.`, line.sku, count(line.quantity, language), money(line.unitCostMinor, language), money(line.quantity * line.unitCostMinor, language)]),
       ...sums.map((minor) => [money(minor, language)]),
     ],
