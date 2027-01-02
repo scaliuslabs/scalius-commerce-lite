@@ -32,7 +32,7 @@ export const notificationsMessages = defineMessages({
 
 
     smsStore: "Store SMS",
-    smsStoreAbout: "Sign-in codes, order messages and notices to staff.",
+    smsStoreAbout: "Sign-in codes, order messages and replies to customers.",
     smsMarketing: "Marketing SMS",
     smsMarketingAbout: "Offers and reminders your apps send to customers who agreed to get them.",
     smsNobody: "Nobody",
@@ -124,7 +124,7 @@ export const notificationsMessages = defineMessages({
 
 
     smsStore: "স্টোরের এসএমএস",
-    smsStoreAbout: "সাইন-ইন কোড, অর্ডারের মেসেজ আর স্টাফের নোটিশ।",
+    smsStoreAbout: "সাইন-ইন কোড, অর্ডারের মেসেজ আর কাস্টমারকে দেওয়া উত্তর।",
     smsMarketing: "মার্কেটিং এসএমএস",
     smsMarketingAbout: "অফার আর রিমাইন্ডার, যা আপনার অ্যাপগুলো শুধু রাজি হওয়া কাস্টমারদের পাঠায়।",
     smsNobody: "কেউ না",

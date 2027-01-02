@@ -7,8 +7,9 @@
 //            saved only once the service accepts them. A method the merchant
 //            hid is never added back here until its feature is turned off and
 //            on again.
-//   sms      When no notification SMS service is chosen, the first ready SMS
-//            provider whose keys its gateway accepts becomes it: when its feature turns on with its keys
+//   sms      When the store's own SMS service is not chosen, the first ready SMS
+//            provider whose keys its gateway accepts becomes it, unless the
+//            merchant chose it for marketing alone: when its feature turns on with its keys
 //            already saved, or when its keys are saved.
 //
 // Buyers never meet a service that has not answered with its keys
@@ -105,7 +106,7 @@ async function offerPaymentProviders(services: Services, turnedOn: readonly stri
   return answers;
 }
 
-/** Chooses this app's first SMS provider that is ready and accepts its keys as the notification SMS service when none is chosen. */
+/** Chooses this app's first SMS provider that is ready and accepts its keys as the store's SMS service when none is chosen; never one the merchant chose for marketing alone. */
 async function chooseReadySmsProvider(services: Services): Promise<void> {
   const { db, runtime, installation, encryptionKey } = services;
   if (installation.status !== "active") return;
@@ -115,11 +116,12 @@ async function chooseReadySmsProvider(services: Services): Promise<void> {
   const stored = await smsDocument.readDetailed(db, undefined, { skipCache: true });
   if (stored.invalid || stored.value.activeProvider.trim()) return;
   for (const declaration of candidates) {
+    if (idOf(installation, declaration) === stored.value.marketingProvider.trim()) continue;
     if (!(await providerSetup(runtime, installation, declaration, encryptionKey)).ready) continue;
     if (!(await ask(services, declaration)).ok) continue;
     try {
       // The revision read above: a service chosen meanwhile wins.
-      await smsDocument.write(db, { activeProvider: qualifiedProviderId(installation.pluginId, declaration.id) }, undefined, { expectedRevision: stored.revision });
+      await smsDocument.write(db, { activeProvider: idOf(installation, declaration) }, undefined, { expectedRevision: stored.revision });
     } catch (error) {
       if (!(error instanceof SettingsRevisionConflictError)) throw error;
     }

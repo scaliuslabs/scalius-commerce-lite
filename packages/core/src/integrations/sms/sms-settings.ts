@@ -1,7 +1,7 @@
 // src/integrations/sms/sms-settings.ts
 // The merchant's two SMS gateway choices (the `sms` settings document), each
 // resolved to one SMS port: one for the store's own messages (codes, orders,
-// staff), one for marketing, so a campaign neither spends the balance codes
+// replies), one for marketing, so a campaign neither spends the balance codes
 // need nor stops them. Marketing without a choice is sent by nobody, never by
 // the store's own gateway. Every gateway is an app provider
 // (`<plugin id>:<provider id>`) reached through the request's AppProviders; its

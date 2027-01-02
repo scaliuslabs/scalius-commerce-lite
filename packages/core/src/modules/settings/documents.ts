@@ -721,7 +721,7 @@ export const whatsappDocument = defineSettingsDocument<WhatsAppSettings>({
 
 /** The merchant's SMS gateways, each an app provider id (`<plugin id>:<provider id>`). */
 export interface SmsSettings {
-  /** Who sends the store's own SMS: codes, orders, staff. */
+  /** Who sends the store's own SMS: codes, orders, replies. */
   activeProvider: string;
   /** Who sends marketing; empty sends none. */
   marketingProvider: string;

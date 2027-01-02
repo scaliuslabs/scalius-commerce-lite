@@ -77597,7 +77597,7 @@ export type GetApiV1AdminSettingsSmsResponses = {
         success: true;
         data: {
             /**
-             * Who sends the store's own SMS (codes, orders, staff): an app provider's `<plugin id>:<provider id>`.
+             * Who sends the store's own SMS (codes, orders, replies): an app provider's `<plugin id>:<provider id>`.
              */
             activeProvider: string | null;
             activeProviderConfigured: boolean;
@@ -77688,7 +77688,7 @@ export type PostApiV1AdminSettingsSmsResponses = {
         success: true;
         data: {
             /**
-             * Who sends the store's own SMS (codes, orders, staff): an app provider's `<plugin id>:<provider id>`.
+             * Who sends the store's own SMS (codes, orders, replies): an app provider's `<plugin id>:<provider id>`.
              */
             activeProvider: string | null;
             activeProviderConfigured: boolean;

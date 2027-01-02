@@ -36,7 +36,7 @@ const providerId = z.string().max(160).nullable();
 const providerError = z.string().max(SMS_PROVIDER_ERROR_MAX_LENGTH).nullable();
 
 const smsSettingsSchema = z.object({
-    activeProvider: providerId.describe("Who sends the store's own SMS (codes, orders, staff): an app provider's `<plugin id>:<provider id>`."),
+    activeProvider: providerId.describe("Who sends the store's own SMS (codes, orders, replies): an app provider's `<plugin id>:<provider id>`."),
     activeProviderConfigured: z.boolean(),
     activeProviderError: providerError.describe("Why it cannot send now, in the merchant's words."),
     marketingProvider: providerId.describe("Who sends marketing SMS; null sends none."),
