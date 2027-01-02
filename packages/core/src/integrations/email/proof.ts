@@ -6,7 +6,7 @@
 
 import type { Database } from "@scalius/database/client";
 import { systemKv } from "@scalius/database/schema";
-import { EMAIL_ROWS, type EmailRowId } from "@scalius/shared/email-purposes";
+import { MESSAGE_ROWS, type MessageRowId } from "@scalius/shared/message-purposes";
 import { inArray } from "drizzle-orm";
 import { getSystemKv, getSystemKvMany, putSystemKv } from "../../utils/system-kv";
 import type { EmailRow, EmailRuntimeSettings } from "./provider";
@@ -18,7 +18,7 @@ export interface EmailProof {
   trial: boolean | null;
 }
 
-const KEY = (row: EmailRowId) => `email-proof:${row}`;
+const KEY = (row: MessageRowId) => `email-proof:${row}`;
 const UNTRIED: EmailProof = { testedAt: null, trial: null };
 
 function proofOf(value: string | null | undefined, { provider, from }: EmailRow): EmailProof {
@@ -26,16 +26,16 @@ function proofOf(value: string | null | undefined, { provider, from }: EmailRow)
   return kept && kept.provider === provider && kept.from === from ? { testedAt: kept.testedAt, trial: kept.trial } : UNTRIED;
 }
 
-export async function readEmailProofs(db: Database, settings: EmailRuntimeSettings): Promise<Record<EmailRowId, EmailProof>> {
-  const kept = await getSystemKvMany(db, EMAIL_ROWS.map(KEY));
+export async function readEmailProofs(db: Database, settings: EmailRuntimeSettings): Promise<Record<MessageRowId, EmailProof>> {
+  const kept = await getSystemKvMany(db, MESSAGE_ROWS.map(KEY));
   return { store: proofOf(kept.get(KEY("store")), settings.store), marketing: proofOf(kept.get(KEY("marketing")), settings.marketing) };
 }
 
-export const keepEmailProof = (db: Database, row: EmailRowId, { provider, from }: EmailRow, proof: EmailProof): Promise<void> =>
+export const keepEmailProof = (db: Database, row: MessageRowId, { provider, from }: EmailRow, proof: EmailProof): Promise<void> =>
   putSystemKv(db, KEY(row), JSON.stringify({ provider, from, ...proof }));
 
 /** A real message was refused because its reader's address is not proved with the service. Best effort. */
-export async function noteEmailTrial(db: Database, row: EmailRowId, sender: EmailRow): Promise<void> {
+export async function noteEmailTrial(db: Database, row: MessageRowId, sender: EmailRow): Promise<void> {
   try {
     const known = proofOf(await getSystemKv(db, KEY(row)), sender);
     if (known.trial !== true) await keepEmailProof(db, row, sender, { ...known, trial: true });
@@ -45,4 +45,4 @@ export async function noteEmailTrial(db: Database, row: EmailRowId, sender: Emai
 }
 
 /** The statement that forgets what was seen of these rows (in the batch of a save). */
-export const forgetEmailProofs = (db: Database, rows: readonly EmailRowId[]) => db.delete(systemKv).where(inArray(systemKv.key, rows.map(KEY)));
+export const forgetEmailProofs = (db: Database, rows: readonly MessageRowId[]) => db.delete(systemKv).where(inArray(systemKv.key, rows.map(KEY)));

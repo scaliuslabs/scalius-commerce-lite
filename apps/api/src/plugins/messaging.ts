@@ -35,12 +35,12 @@ import { customers, orders, systemKv, user } from "@scalius/database/schema";
 import { sha256Hex } from "@scalius/shared/hash";
 import { storeLimits } from "@scalius/shared/capacity";
 import { PAY_LINK_MARK, PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_SECONDS, PLUGIN_MESSAGE_LIMITS, PLUGIN_MESSAGE_RECIPIENT_RULE, pluginMessageProblem, pluginMessageTextFits, pluginMessageTexts, type Buyer, type Person, type PluginMessageHtml, type PluginMessageRefusal, type PluginMessageResult } from "@scalius/shared/plugins/messaging";
-import type { EmailPurpose } from "@scalius/shared/email-purposes";
+import { messageRowOf, type MessagePurpose } from "@scalius/shared/message-purposes";
 import type { AppText } from "@scalius/shared/plugins/reader-text";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import type { MarketingSendPermission } from "@scalius/core/modules/customer-marketing";
 import { PluginError } from "@scalius/core/modules/plugins";
-import { mayHaveGone, sendFailureOf, SENDER_NOT_SET_UP } from "@scalius/core/integrations/provider-port";
+import { mayHaveGone, noSender, sendFailureOf, SENDER_NOT_SET_UP } from "@scalius/core/integrations/provider-port";
 import { EmailFailure } from "@scalius/core/integrations/email";
 import { SenderPaused } from "@scalius/core/modules/notifications";
 import type { ProviderError } from "@scalius/shared/plugins/providers";
@@ -430,7 +430,7 @@ export type EmailInput = Addressed & { subject: AppText; html: PluginMessageHtml
 export async function sendPluginEmail(context: PluginMessagingContext, input: EmailInput): Promise<PluginMessageResult> {
   textsIn("email", input);
   const person = requirePerson(context, "email", input);
-  const deliver = async (message: { purpose: Exclude<EmailPurpose, "code">; to: string; subject: string; html: string; text?: string; headers?: Record<string, string>; idempotencyKey?: string }) => {
+  const deliver = async (message: { purpose: Exclude<MessagePurpose, "code">; to: string; subject: string; html: string; text?: string; headers?: Record<string, string>; idempotencyKey?: string }) => {
     const link = await payLinkWriter(context, input.payLink, { email: message.to }, message.idempotencyKey);
     const { env, db, encryptionKey, appProviders } = await messagingRuntime(context);
     const { sendEmailUnderPause } = await import("@scalius/core/modules/notifications");
@@ -471,8 +471,7 @@ export async function sendPluginEmail(context: PluginMessagingContext, input: Em
   }
   const { subject, html, text } = textsIn("email", input, language);
   return sendOnce(context, input.idempotencyKey, (providerKey) => deliver({
-    // What the platform knows of it: an app declares nothing beyond `marketing`.
-    purpose: staff ? "staff" : "order" in person || input.payLink !== undefined ? "order" : "service",
+    purpose: staff ? "staff" : purposeOf(person, input),
     to,
     subject: subject!,
     html: html!,
@@ -485,6 +484,9 @@ export async function sendPluginEmail(context: PluginMessagingContext, input: Em
 export async function smsNumber(context: PluginMessagingContext, raw: string | null | undefined): Promise<string | null> {
   return phoneNumberOf(context.runtime.db(), raw);
 }
+
+/** What an app's message that is not marketing is for, as the platform knows it: an app declares nothing. */
+const purposeOf = (person: Person, { payLink }: Addressed) => ("order" in person || payLink !== undefined ? "order" : "service");
 
 export type SmsInput = Addressed & { text: AppText } & Translated<{ text: string }>;
 
@@ -506,13 +508,14 @@ export async function sendPluginSms(context: PluginMessagingContext, input: SmsI
     if (!phone) return refused(allowed ? "no_consent" : "no_contact");
     words = textsIn("sms", allowed ? translated(input, language) : input, language).text!;
   }
-  const { db, encryptionKey, appProviders } = await messagingRuntime(context);
-  const { getActiveSmsProvider } = await import("@scalius/core/integrations/sms");
-  const provider = await getActiveSmsProvider(db, encryptionKey, appProviders);
-  if (!provider) throw new PluginError("messaging_unavailable", "No SMS provider is configured.");
+  const purpose = allowed ? "marketing" : purposeOf(person, input);
   const send = (text: string) => async (providerKey: string | undefined) => {
+    const { db, encryptionKey, appProviders } = await messagingRuntime(context);
+    const { getActiveSmsProvider, getSmsProviderReadiness } = await import("@scalius/core/integrations/sms");
+    const provider = await getActiveSmsProvider(db, purpose, appProviders);
+    if (!provider) throw noSender("No SMS provider is set up.", (await getSmsProviderReadiness(db, encryptionKey, appProviders, messageRowOf(purpose))).unreadableKey);
     const link = await payLinkWriter(context, input.payLink, { phone }, providerKey);
-    await provider.send({ to: phone, text: link.fill(text), ...(providerKey ? { idempotencyKey: providerKey } : {}) }, {});
+    await provider.send({ to: phone, text: link.fill(text), ...(providerKey ? { idempotencyKey: providerKey } : {}) });
     await link.went("sms");
   };
   if (!allowed) return sendOnce(context, input.idempotencyKey, send(words), "sms", phone);

@@ -12,7 +12,7 @@
 // (integrations/email/index.ts).
 
 import type { Database } from "@scalius/database/client";
-import { emailRowOf, type EmailPurpose } from "@scalius/shared/email-purposes";
+import { messageRowOf, type MessagePurpose } from "@scalius/shared/message-purposes";
 import { ProviderError } from "@scalius/shared/plugins/providers";
 import { EMAIL_NOT_SET_UP, sendChosen, sendEmail, sendIncluded, type EmailRuntimeContext, type SendEmailOptions, type SentEmail } from "../../integrations/email";
 import { EmailFailure } from "../../integrations/email/message";
@@ -36,7 +36,7 @@ export class SenderPaused extends ProviderError {
     }
 }
 
-const pauseOf = (purpose: EmailPurpose) => ({ channel: "email" as const, provider: EMAIL_PAUSE[emailRowOf(purpose)] });
+const pauseOf = (purpose: MessagePurpose) => ({ channel: "email" as const, provider: EMAIL_PAUSE[messageRowOf(purpose)] });
 type Pause = ReturnType<typeof pauseOf>;
 
 async function obey(db: Database, pause: Pause): Promise<void> {

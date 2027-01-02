@@ -7,14 +7,14 @@
 // also be left to the sender the deployment brings (binding.ts).
 
 import type { MessageSent } from "@scalius/shared/plugins/providers";
-import type { EmailPurpose, EmailRowId, EmailStarter } from "@scalius/shared/email-purposes";
+import type { MessagePurpose, MessageRowId, EmailStarter } from "@scalius/shared/message-purposes";
 import type { AppProviders } from "../provider-port";
 import type { EmailBinding } from "./binding";
 import type { EmailSenderSettings } from "./senders";
 
 export interface SendEmailOptions {
   /** What it is for: whoever sends an email knows, so each has to say. */
-  purpose: EmailPurpose;
+  purpose: MessagePurpose;
   /** Who set it off. */
   startedBy: EmailStarter;
   to: string;
@@ -46,7 +46,7 @@ export type BuiltInEmailProviderId = (typeof BUILT_IN_EMAIL_PROVIDER_IDS)[number
 /** One of the two choices: the sender's id ("" for none chosen) and the address it writes from ("" for none). */
 export interface EmailRow { provider: string; from: string }
 
-export interface EmailRuntimeSettings extends Record<EmailRowId, EmailRow> {
+export interface EmailRuntimeSettings extends Record<MessageRowId, EmailRow> {
   /** The built-in senders whose keys are complete. */
   senders: Partial<EmailSenderSettings>;
   /** Why a saved key cannot be opened, by sender. */

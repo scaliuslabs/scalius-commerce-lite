@@ -719,15 +719,18 @@ export const whatsappDocument = defineSettingsDocument<WhatsAppSettings>({
   secretFields: { accessToken: "WhatsApp Cloud API access token" },
 });
 
-/** The merchant's SMS gateway: an app provider id (`<plugin id>:<provider id>`). */
+/** The merchant's SMS gateways, each an app provider id (`<plugin id>:<provider id>`). */
 export interface SmsSettings {
+  /** Who sends the store's own SMS: codes, orders, staff. */
   activeProvider: string;
+  /** Who sends marketing; empty sends none. */
+  marketingProvider: string;
 }
 
 export const smsDocument = defineSettingsDocument<SmsSettings>({
   key: "sms",
-  schema: z.object({ activeProvider: z.string() }),
-  defaults: { activeProvider: "" },
+  schema: z.object({ activeProvider: z.string(), marketingProvider: z.string() }),
+  defaults: { activeProvider: "", marketingProvider: "" },
 });
 
 // ─────────────────────────────────────────

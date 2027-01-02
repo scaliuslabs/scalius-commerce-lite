@@ -3,7 +3,7 @@ import { safeBatch } from "@scalius/database/client";
 import { settings } from "@scalius/database/schema";
 import { and, eq, gte, lt, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import type { EmailRowId } from "@scalius/shared/email-purposes";
+import type { MessageRowId } from "@scalius/shared/message-purposes";
 import type { ProviderError } from "@scalius/shared/plugins/providers";
 import type { AppWords } from "@scalius/shared/plugins/reader-text";
 import { EMAIL_PROBLEMS, EmailFailure, isSenderLine, type EmailProblem } from "../../integrations/email/message";
@@ -27,7 +27,7 @@ export interface NotificationProviderBlock {
 }
 
 /** What a pause of each choice of email sender is kept under: marketing stops no order message, and the other way round. */
-export const EMAIL_PAUSE = { store: "email", marketing: "marketing" } as const satisfies Record<EmailRowId, string>;
+export const EMAIL_PAUSE = { store: "email", marketing: "marketing" } as const satisfies Record<MessageRowId, string>;
 
 type BlockDetails = Pick<NotificationProviderBlock, "problem" | "until" | "line">;
 

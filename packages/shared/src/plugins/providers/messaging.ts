@@ -11,6 +11,7 @@
 // Any other throw, a timeout or an invalid answer counts as the last.
 
 import { z } from "zod";
+import { MESSAGE_PURPOSES } from "../../message-purposes";
 import { providerIdempotencyKeySchema, providerRefSchema } from "./common";
 
 const rawStatus = z.string().max(300);
@@ -30,7 +31,16 @@ export type MessageSent = z.infer<typeof messageSentSchema>;
 /** `messageSentSchema` with a port's own fields. */
 export const messageSentWith = <T extends z.ZodRawShape>(shape: T) => z.strictObject({ ...messageSentShape, ...shape }, onlyWhenTaken);
 
+/**
+ * What the message is for. `marketing` went to somebody who agreed to get it,
+ * through the provider the merchant chose for marketing: a service with a
+ * sender name, route or stream of its own for it takes that one. `code` is a
+ * sign-in code, which has to arrive within seconds.
+ */
+const purpose = z.enum(MESSAGE_PURPOSES);
+
 export const smsSendInputSchema = z.object({
+  purpose,
   /** E.164 (`+8801XXXXXXXXX`). */
   to: z.string().min(4).max(20),
   /** Plain text. */
@@ -41,6 +51,7 @@ export const smsSendInputSchema = z.object({
 export type SmsSendInput = z.infer<typeof smsSendInputSchema>;
 
 export const emailSendInputSchema = z.object({
+  purpose,
   to: z.string().min(3).max(320),
   subject: z.string().min(1).max(998),
   html: z.string().max(1024 * 1024),

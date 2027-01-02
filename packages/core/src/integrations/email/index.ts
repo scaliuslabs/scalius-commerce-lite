@@ -11,7 +11,7 @@
 // name as the sender's, and the store's contact address as the one answers go
 // to.
 
-import { emailRowOf, type EmailPurpose, type EmailRowId } from "@scalius/shared/email-purposes";
+import { messageRowOf, type MessagePurpose, type MessageRowId } from "@scalius/shared/message-purposes";
 import type { MessageSent, ProviderError } from "@scalius/shared/plugins/providers";
 import type { Database } from "@scalius/database/client";
 import { INCLUDED_SENDER, isAppProviderId, noSender, resolveAppProvider } from "../provider-port";
@@ -49,7 +49,7 @@ const LOCAL_FROM = "noreply@example.com";
 
 /** No sender can take the message: logged (never its words), and thrown. */
 function noEmailSender({ purpose, to, subject, html, text }: SendEmailOptions, settings: EmailRuntimeSettings): ProviderError {
-  const { provider, from } = settings[emailRowOf(purpose)];
+  const { provider, from } = settings[messageRowOf(purpose)];
   console.warn("[Email] No configured provider available; email was not delivered", {
     purpose,
     providerPreference: provider,
@@ -72,7 +72,7 @@ function includedSender({ included }: EmailRuntimeSettings, context: EmailRuntim
 }
 
 /** The sender a row's email goes through, or null and whether a saved key that cannot be opened is why. */
-async function chosenSender(settings: EmailRuntimeSettings, row: EmailRowId, context: EmailRuntimeContext | undefined): Promise<{ sender: ReadySender | null; unreadableKey: boolean }> {
+async function chosenSender(settings: EmailRuntimeSettings, row: MessageRowId, context: EmailRuntimeContext | undefined): Promise<{ sender: ReadySender | null; unreadableKey: boolean }> {
   const { localMailpitUrl } = settings;
   const { provider, from } = settings[row];
   const ready = (sender: ReadySender | null) => ({ sender, unreadableKey: false });
@@ -85,7 +85,7 @@ async function chosenSender(settings: EmailRuntimeSettings, row: EmailRowId, con
     return ready({
       id: app.id,
       from,
-      send: ({ purpose: _purpose, startedBy: _startedBy, from: { email, name }, ...message }) => app.send({ ...message, from: email, ...(name ? { fromName: name } : {}) }, {}),
+      send: ({ startedBy: _startedBy, from: { email, name }, ...message }) => app.send({ ...message, from: email, ...(name ? { fromName: name } : {}) }, {}),
     });
   }
   const id = provider as BuiltInEmailProviderId;
@@ -118,7 +118,7 @@ async function deliver(sender: ReadySender, options: SendEmailOptions, settings:
 /** Sends an email through the sender chosen for it (see the file comment). It answers once it was taken; otherwise it throws a `ProviderError`. */
 export async function sendChosen(options: SendEmailOptions, context?: EmailRuntimeContext): Promise<SentEmail> {
   const settings = await getEmailRuntimeSettings(context);
-  const row = emailRowOf(options.purpose);
+  const row = messageRowOf(options.purpose);
   const { sender, unreadableKey } = await chosenSender(settings, row, context);
   if (!sender && unreadableKey) throw noSender("", true);
   if (!sender?.from) throw noEmailSender(options, settings);
@@ -132,7 +132,7 @@ export async function sendChosen(options: SendEmailOptions, context?: EmailRunti
 }
 
 /** Every email but a code, which waits for nobody: that is `sendCodeEmail`'s (modules/notifications/email-under-pause.ts). */
-export const sendEmail = (options: SendEmailOptions & { purpose: Exclude<EmailPurpose, "code"> }, context?: EmailRuntimeContext): Promise<SentEmail> => sendChosen(options, context);
+export const sendEmail = (options: SendEmailOptions & { purpose: Exclude<MessagePurpose, "code"> }, context?: EmailRuntimeContext): Promise<SentEmail> => sendChosen(options, context);
 
 /** A code through the deployment's own sender; null where it brings none, or the store chose no other. */
 export async function sendIncluded(options: SendEmailOptions & { purpose: "code" }, context?: EmailRuntimeContext): Promise<SentEmail | null> {
@@ -153,7 +153,7 @@ export async function codesCanGo(context: EmailRuntimeContext): Promise<boolean>
  * sends nothing; throws the `EmailFailure`. Null for one that is not asked
  * here: without keys, the deployment's own, an app's.
  */
-export async function checkEmailSender(settings: EmailRuntimeSettings, row: EmailRowId): Promise<{ trial?: boolean } | null> {
+export async function checkEmailSender(settings: EmailRuntimeSettings, row: MessageRowId): Promise<{ trial?: boolean } | null> {
   const { provider, from } = settings[row];
   const id = provider as BuiltInEmailProviderId;
   const keys = settings.senders[id];

@@ -4,13 +4,13 @@
 // it reads no database and no store setting, so it can be used and tried
 // anywhere (`index.ts` writes the message, `senders.ts` picks the sender).
 
-import type { EmailPurpose, EmailStarter } from "@scalius/shared/email-purposes";
+import type { MessagePurpose, EmailStarter } from "@scalius/shared/message-purposes";
 import { ProviderError, type MessageSent, type ProviderErrorCategory } from "@scalius/shared/plugins/providers";
 import { isAppText, type AppWords } from "@scalius/shared/plugins/reader-text";
 
 /** One finished email. */
 export interface EmailMessage {
-  purpose: EmailPurpose;
+  purpose: MessagePurpose;
   startedBy: EmailStarter;
   to: string;
   /** `name` is safe in any header (`headerName`). */

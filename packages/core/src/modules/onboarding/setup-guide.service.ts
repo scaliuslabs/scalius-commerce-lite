@@ -20,7 +20,7 @@ import {
     themeSettingsVersions,
 } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
-import type { EmailRowId } from "@scalius/shared/email-purposes";
+import type { MessageRowId } from "@scalius/shared/message-purposes";
 import { PLACE_ADDRESS_COUNTRY } from "@scalius/shared/places";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { oldAppRatesSql, readOldAppRates, type OldAppRate } from "../markets";
@@ -66,7 +66,7 @@ export interface SetupGuideFacts {
     /** A customer's message waits for email to work. */
     customerEmailsWait: boolean;
     /** Whose email does not go out: a sender refused it, or an app sends marketing and nobody is chosen for it. */
-    emailStopped: EmailRowId | null;
+    emailStopped: MessageRowId | null;
     /** Markets whose app has given no new exchange rate for half a day or more. */
     oldAppRates: OldAppRate[];
 }

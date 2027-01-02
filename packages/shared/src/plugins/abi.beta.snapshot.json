@@ -7,6 +7,16 @@
      "$schema": "https://json-schema.org/draft/2020-12/schema",
      "type": "object",
      "properties": {
+      "purpose": {
+       "type": "string",
+       "enum": [
+        "code",
+        "order",
+        "staff",
+        "service",
+        "marketing"
+       ]
+      },
       "to": {
        "type": "string",
        "minLength": 3,
@@ -58,6 +68,7 @@
       }
      },
      "required": [
+      "purpose",
       "to",
       "subject",
       "html"

@@ -5,7 +5,7 @@
 // Conversation types are about one thread: `conversation_reply` tells the
 // buyer staff answered, `conversation_message` tells staff a buyer wrote.
 
-import type { EmailStarter } from "@scalius/shared/email-purposes";
+import type { EmailStarter } from "@scalius/shared/message-purposes";
 
 export const ORDER_NOTIFICATION_TYPES = [
     "order_created",

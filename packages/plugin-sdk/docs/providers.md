@@ -86,7 +86,9 @@ Every port also takes the optional `testConnection`. List the optional operation
 
 A **stable** port has a real provider behind it and changes only additively within the contract version. A **beta** port may be implemented by any app, but its schemas may still change, and the consent screen labels it Beta. A port moves from beta to stable, never back.
 
-The merchant picks a provider in Settings > Payments, Shipping and delivery, Notifications (SMS and email) or Integrations (fraud, search).
+The merchant picks a provider in Settings > Payments, Shipping and delivery, Notifications (SMS and email) or Integrations (fraud, search). For SMS and email they choose twice: who sends the store's own messages, and who sends its marketing.
+
+**What a message is for.** The input of an `sms` or `email` send says it in `purpose`: `code` (a sign-in code: it has to arrive within seconds), `order`, `staff`, `service` or `marketing`. When your service has a sender name, route or stream of its own for marketing, or has to be told that a message is an offer, take it from there: never from the words.
 
 ## Rules for every provider
 

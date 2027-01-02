@@ -587,7 +587,7 @@ async function sendReplySms(
   try {
     const { getActiveSmsProvider, getSmsProviderReadiness } = await import("../../integrations/sms");
     const readiness = await getSmsProviderReadiness(db, options.encryptionKey, options.appProviders);
-    const provider = isReady(readiness) ? await getActiveSmsProvider(db, options.encryptionKey, options.appProviders) : null;
+    const provider = isReady(readiness) ? await getActiveSmsProvider(db, "service", options.appProviders) : null;
     if (!provider) {
       return notReadyDelivery({
         ...base,
@@ -604,7 +604,7 @@ async function sendReplySms(
     return await dispatchWithReceipt({
       ...target,
       // The receipt's reference keys the provider's idempotency, as for every other SMS.
-      send: async (delivery) => provider.send({ to: phone, text, idempotencyKey: createProviderClientReference(delivery) }, {}),
+      send: async (delivery) => provider.send({ to: phone, text, idempotencyKey: createProviderClientReference(delivery) }),
     });
   } catch (error: unknown) {
     console.error(`[Notifications] Reply SMS failed for conversation ${thread.id}: ${compactProviderLogDetail(error)}`);

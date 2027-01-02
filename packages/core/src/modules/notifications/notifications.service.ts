@@ -765,7 +765,7 @@ export async function sendOrderNotificationEmail(
                 }
             } else {
                 const smsReadiness = await getSmsProviderReadiness(db, options.encryptionKey, options.appProviders);
-                const smsProvider = isReady(smsReadiness) ? await getActiveSmsProvider(db, options.encryptionKey, options.appProviders) : null;
+                const smsProvider = isReady(smsReadiness) ? await getActiveSmsProvider(db, "order", options.appProviders) : null;
 
                 if (!smsProvider) {
                     const reason = smsNotReadyReason(smsReadiness);
@@ -816,11 +816,11 @@ export async function sendOrderNotificationEmail(
                                     to: customerPhone,
                                     text: await smsMessage(),
                                     idempotencyKey: createProviderClientReference(target),
-                                }, {}),
+                                }),
                             }));
                         }
                     } else {
-                        await smsProvider.send({ to: customerPhone, text: await smsMessage() }, {});
+                        await smsProvider.send({ to: customerPhone, text: await smsMessage() });
                     }
                 }
             }

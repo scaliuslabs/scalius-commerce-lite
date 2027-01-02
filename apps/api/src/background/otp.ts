@@ -378,7 +378,7 @@ async function codeSender(
       }, { env: env as unknown as Record<string, unknown>, encryptionKey, appProviders }),
     };
   }
-  const sms = await getActiveSmsProvider(db, encryptionKey, appProviders);
+  const sms = await getActiveSmsProvider(db, "code", appProviders);
   if (!sms) {
     const { activeProvider, unreadableKey } = await getSmsProviderReadiness(db, encryptionKey, appProviders);
     return { provider: activeProvider ?? "sms", missing: noSender("No SMS provider is set up.", unreadableKey) };
@@ -386,7 +386,7 @@ async function codeSender(
   return {
     provider: sms.id,
     // Already E.164 from customers.phone.
-    send: () => sms.send({ to: payload.identifier, text: message.sms, idempotencyKey: createAuthOtpProviderClientReference(target) }, {}),
+    send: () => sms.send({ to: payload.identifier, text: message.sms, idempotencyKey: createAuthOtpProviderClientReference(target) }),
   };
 }
 

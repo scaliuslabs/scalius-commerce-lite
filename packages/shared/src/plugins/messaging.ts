@@ -67,8 +67,9 @@ export const PLUGIN_MESSAGE_ANY_SCOPE = "send_messages_any" as const;
  *    marketing, the week's from every app together, or this app sent its messages of the minute;
  *  - `provider_failed`: the provider certainly did not take it: `refused` when it never takes this
  *    message, `later` when it may, for one once the merchant corrects the store's own sender;
- *  - `not_set_up`: the merchant has chosen nobody who sends this (`later`: they may). Marketing email needs
- *    a choice of its own, in Settings → Notifications → Email: an app that sends it says so on its page;
+ *  - `not_set_up`: the merchant has chosen nobody who sends this (`later`: they may). Marketing email and
+ *    marketing SMS each need a choice of their own, in Settings → Notifications: an app that sends them
+ *    says so on its page;
  *  - `unconfirmed`: it may have gone, now or in an earlier send under this key, so it is not
  *    sent again;
  *  - `window_closed`: a chat takes free words only for 24 hours after the buyer last wrote there, and

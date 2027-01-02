@@ -7307,12 +7307,12 @@ export const postApiV1AdminSettingsEmailTest = <ThrowOnError extends boolean = f
 });
 
 /**
- * Get the SMS gateway choice
+ * Get the SMS gateway choices
  */
 export const getApiV1AdminSettingsSms = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminSettingsSmsData, ThrowOnError>): RequestResult<GetApiV1AdminSettingsSmsResponses, GetApiV1AdminSettingsSmsErrors, ThrowOnError> => (options?.client ?? client).get<GetApiV1AdminSettingsSmsResponses, GetApiV1AdminSettingsSmsErrors, ThrowOnError>({ url: '/api/v1/admin/settings/sms', ...options });
 
 /**
- * Save the SMS gateway choice
+ * Save the SMS gateway choices
  */
 export const postApiV1AdminSettingsSms = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminSettingsSmsData, ThrowOnError>): RequestResult<PostApiV1AdminSettingsSmsResponses, PostApiV1AdminSettingsSmsErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminSettingsSmsResponses, PostApiV1AdminSettingsSmsErrors, ThrowOnError>({
     url: '/api/v1/admin/settings/sms',

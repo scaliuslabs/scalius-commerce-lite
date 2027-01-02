@@ -208,10 +208,10 @@ app.openapi(createRoute({
         return ok(c, { sentTo: to });
     }
 
-    const provider = await getActiveSmsProvider(db, encryptionKey, requestAppProviders(c));
+    const provider = await getActiveSmsProvider(db, "staff", requestAppProviders(c));
     if (!provider) throw new ValidationError("Set up SMS in Notifications before sending a test.");
     const message = renderSmsTemplate(input.event, language, input.body, sampleVariables(store.name ?? "", language, reader));
-    await provider.send({ to: phone!, text: message }, {}).catch((error: unknown) => {
+    await provider.send({ to: phone!, text: message }).catch((error: unknown) => {
         console.warn(`[Notifications] Test SMS via ${provider.id} failed: ${sendFailureOf(error).code}`);
         throw new ValidationError(`${provider.label} didn't accept the test SMS. Check the SMS setup under Sending.`);
     });

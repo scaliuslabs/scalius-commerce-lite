@@ -130,14 +130,15 @@ export async function sendMimSms(input: SmsSendInput, ctx: PluginContext): Promi
   const userName = requireText(ctx, "mimsms_username", "MIM SMS username (email)");
   const apiKey = requireText(ctx, "mimsms_api_key", "MIM SMS API key");
   const senderName = requireText(ctx, "mimsms_sender_name", "MIM SMS sender name");
-  const response = await post(ctx, "MIM SMS", "https://api.mimsms.com/api/V2/SMS", {
+  // V2/SMS takes transactional texts alone; an offer goes where MIM SMS sends broadcasts.
+  const offer = input.purpose === "marketing";
+  const response = await post(ctx, "MIM SMS", `https://api.mimsms.com/api/V2/${offer ? "OneToMany" : "SMS"}`, {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       apiKey,
       userName,
       senderName,
-      transactionType: "T", // Transactional: required for OTP.
-      mobileNumber: withoutPlus(input.to),
+      ...(offer ? { smsData: [{ mobNumber: withoutPlus(input.to) }] } : { transactionType: "T", mobileNumber: withoutPlus(input.to) }),
       message: input.text,
     }),
   });

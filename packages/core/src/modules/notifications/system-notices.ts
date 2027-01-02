@@ -12,7 +12,7 @@ import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { and, eq } from "drizzle-orm";
 import { AD_PURCHASE_MAX_AGE_SECONDS, type AdDestination } from "../../integrations/tracking/held-purchases";
 import { EMAIL_NOT_SET_UP, type EmailRuntimeContext } from "../../integrations/email";
-import type { EmailRowId } from "@scalius/shared/email-purposes";
+import type { MessageRowId } from "@scalius/shared/message-purposes";
 import { SAVED_KEY_UNREADABLE, type AppProviders } from "../../integrations/provider-port";
 import { claimSystemKv } from "../../utils/system-kv";
 import { selectSettingsDocuments, type SettingsDocument } from "../../settings-store";
@@ -263,7 +263,7 @@ export async function sendAgentApprovalWaitingNotice(
  * An email somebody of the store sends to see that a sender works: the chosen
  * one alone, paused or not. Throws the `ProviderError` of one it did not take.
  */
-export async function sendTestEmail(db: Database, { to, row }: { to: string; row: EmailRowId }, runtime: EmailRuntimeContext): Promise<void> {
+export async function sendTestEmail(db: Database, { to, row }: { to: string; row: MessageRowId }, runtime: EmailRuntimeContext): Promise<void> {
   const store = await readStoreIdentity(db);
   const copy = MESSAGE_COPY[store.language].testEmail;
   const { sendEmail } = await import("../../integrations/email");

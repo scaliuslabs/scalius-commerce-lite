@@ -117,16 +117,19 @@ async function chooseSender(services: Pick<Services, "db" | "encryptionKey">, ki
   });
 }
 
-/** Takes an app's email service out of the choice for marketing; whether it sends the store's own email too. */
-async function leaveMarketing({ db, encryptionKey }: Pick<Services, "db" | "encryptionKey">, id: string): Promise<boolean> {
-  let store = false;
+/** Takes an app's email or SMS service out of the choice for marketing; whether it sends the store's own messages too. */
+async function leaveMarketing({ db, encryptionKey }: Pick<Services, "db" | "encryptionKey">, kind: "email" | "sms", id: string): Promise<boolean> {
   await withRevisionRetry(async () => {
+    if (kind === "sms") {
+      const { value, revision } = await smsDocument.readDetailed(db, undefined, { skipCache: true });
+      if (value.marketingProvider === id) await smsDocument.write(db, { marketingProvider: "" }, undefined, { expectedRevision: revision });
+      return;
+    }
     const { value, revision } = await emailDocument.readDetailed(db, undefined, { skipCache: true });
-    store = value.provider === id;
     if (value.marketingProvider !== id) return;
     await emailDocument.write(db, { marketingProvider: "" }, { encryptionKey }, { expectedRevision: revision, after: buildClearNotificationProviderBlocksStatements(db, { channel: "email", provider: EMAIL_PAUSE.marketing }) });
   });
-  return store;
+  return (await SENDERS[kind].read(db)).id === id;
 }
 
 /** A service asked with its keys; an app that broke while it was asked gave no answer about them. */
@@ -187,7 +190,7 @@ export async function settleService(services: Services, declaration: Declaration
     return { ...answer, state: "off" };
   }
   // Marketing has no stand-in: it waits until somebody is chosen again.
-  if (kind === "email" && !(await leaveMarketing(services, id))) return { ...answer, state: "off" };
+  if (kind !== "messaging" && !(await leaveMarketing(services, kind, id))) return { ...answer, state: "off" };
   const standIn = await standInFor(services, kind, id);
   const signInCodes = (await customerAuthDocument.read(db)).channels.includes(SENDERS[kind].channel);
   if (silent && !standIn && signInCodes) return { ...answer, signInCodes, state: "only_code_sender" };

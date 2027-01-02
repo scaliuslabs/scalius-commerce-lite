@@ -6011,5 +6011,26 @@
     "change": "sdk.packages/shared/src/storefront-theme/blocks.d.ts#TypeAliasDeclaration:StorefrontThemeBlocks: an existing signature changed or gained a required member.",
     "reason": "Pre-release (icons and pictures are the merchant's, Jan 1, 2027): an `icon` setting, how a merchant laid a picture (`fit`, `focalPoint`) and the theme's own icons join these types; nothing they held is gone.",
     "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "229b5622f7c4d029",
+    "change": "sdk.packages/shared/src/plugins/providers.d.ts#TypeAliasDeclaration:Ports: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (a sender is told what it sends, Jan 2, 2027): an SMS or email provider's input always says what the message is for (`purpose`), so marketing can take a sender name or route of its own. A provider that ignores it works as before; only an input you build yourself, in a test, needs it.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "229b5622f7c4d029",
+    "change": "sdk.packages/shared/src/plugins/providers/messaging.d.ts#TypeAliasDeclaration:EmailSendInput: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (a sender is told what it sends, Jan 2, 2027): an SMS or email provider's input always says what the message is for (`purpose`), so marketing can take a sender name or route of its own. A provider that ignores it works as before; only an input you build yourself, in a test, needs it.",
+    "type": "break"
+  },
+  {
+    "snapshot": "./abi.sdk.snapshot.txt",
+    "from": "229b5622f7c4d029",
+    "change": "sdk.packages/shared/src/plugins/providers/messaging.d.ts#TypeAliasDeclaration:SmsSendInput: an existing signature changed or gained a required member.",
+    "reason": "Pre-release (a sender is told what it sends, Jan 2, 2027): an SMS or email provider's input always says what the message is for (`purpose`), so marketing can take a sender name or route of its own. A provider that ignores it works as before; only an input you build yourself, in a test, needs it.",
+    "type": "break"
   }
 ]

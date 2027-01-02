@@ -12,7 +12,7 @@ import {
   type Readiness,
   type ReadinessIssue,
 } from "@scalius/shared/readiness";
-import type { EmailRowId } from "@scalius/shared/email-purposes";
+import type { MessageRowId } from "@scalius/shared/message-purposes";
 import { INCLUDED_SENDER, isAppProviderId, resolveAppProvider } from "../provider-port";
 import type { BuiltInEmailProviderId, EmailRuntimeContext, EmailRuntimeSettings } from "./provider";
 
@@ -121,7 +121,7 @@ export async function getEmailRuntimeSettings(
 /** Why a row's sender cannot send, or null when it can. An app is asked through the context's AppProviders. */
 async function providerIssue(
   settings: EmailRuntimeSettings,
-  row: EmailRowId,
+  row: MessageRowId,
   context: EmailRuntimeContext | undefined,
 ): Promise<string | null> {
   const { provider } = settings[row];
@@ -137,7 +137,7 @@ async function providerIssue(
 /** Whether the store can send its own email now (or its marketing): through the sender the merchant chose, and no other. */
 export async function getEmailProviderReadiness(
   context?: EmailRuntimeContext,
-  row: EmailRowId = "store",
+  row: MessageRowId = "store",
 ): Promise<EmailProviderReadiness> {
   const settings = await getEmailRuntimeSettings(context);
   // A fresh local store can deliver email, sign-in codes included, before the

@@ -27,7 +27,7 @@ import {
     type EmailRowStatus,
 } from "@scalius/core/modules/notifications";
 import { customerAuthDocument, EMAIL_SECRETS, EMAIL_SETTING_SHAPES, emailDocument, type EmailSettings } from "@scalius/core/modules/settings";
-import { EMAIL_ROWS, type EmailRowId } from "@scalius/shared/email-purposes";
+import { MESSAGE_ROWS, type MessageRowId } from "@scalius/shared/message-purposes";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import type { AppWords } from "@scalius/shared/plugins/reader-text";
 import { createRoute } from "../../../openapi/route";
@@ -116,7 +116,7 @@ app.openapi(createRoute({
 });
 
 /** What a row sends through: a changed one is asked again, and counts as untried. */
-const wayOf = (settings: EmailRuntimeSettings, row: EmailRowId) => JSON.stringify([settings[row], settings.senders[settings[row].provider as BuiltInEmailProviderId]]);
+const wayOf = (settings: EmailRuntimeSettings, row: MessageRowId) => JSON.stringify([settings[row], settings.senders[settings[row].provider as BuiltInEmailProviderId]]);
 
 app.openapi(createRoute({
     method: "post",
@@ -148,8 +148,8 @@ app.openapi(createRoute({
     const [stored, customerAuth] = await Promise.all([emailDocument.readDetailed(db, { encryptionKey }), customerAuthDocument.read(db)]);
     const current = emailRuntimeOf(stored.value, env);
     const next = emailRuntimeOf({ ...stored.value, ...patch }, env);
-    const changed = EMAIL_ROWS.filter((row) => wayOf(next, row) !== wayOf(current, row));
-    const newApps = new Set(changed.map((row) => next[row].provider).filter((id) => isQualifiedProviderId(id) && !EMAIL_ROWS.some((row) => current[row].provider === id)));
+    const changed = MESSAGE_ROWS.filter((row) => wayOf(next, row) !== wayOf(current, row));
+    const newApps = new Set(changed.map((row) => next[row].provider).filter((id) => isQualifiedProviderId(id) && !MESSAGE_ROWS.some((row) => current[row].provider === id)));
     for (const id of newApps) await assertAppProviderInstalled(db, "email", id);
     if (customerAuth.channels.includes("email") && !(await codesCanGo({ env, appProviders, settings: next }))) {
         throw new ValidationError(
@@ -194,7 +194,7 @@ app.openapi(createRoute({
     summary: "Send a test email the way the store's own email or its marketing goes",
     request: {
         body: jsonBody(z.object({
-            row: z.enum(EMAIL_ROWS),
+            row: z.enum(MESSAGE_ROWS),
             to: z.enum(["me", "contact"]).openapi({ description: "The signed-in person, or the contact email of the store's details, where answers go." }),
         }).strict()),
     },

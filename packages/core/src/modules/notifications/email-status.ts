@@ -5,7 +5,7 @@
 
 import { sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
-import { EMAIL_ROWS, type EmailRowId } from "@scalius/shared/email-purposes";
+import { MESSAGE_ROWS, type MessageRowId } from "@scalius/shared/message-purposes";
 import type { AppWords } from "@scalius/shared/plugins/reader-text";
 import { isReady } from "@scalius/shared/readiness";
 import { EMAIL_NOT_SET_UP, getEmailProviderReadiness, getEmailRuntimeSettings, readEmailProofs, type BuiltInEmailProviderId, type EmailRuntimeContext } from "../../integrations/email";
@@ -39,10 +39,10 @@ function problemOf(block: NotificationProviderBlock | undefined): EmailRowProble
     return block.problem ?? (block.reason === SAVED_KEY_UNREADABLE ? "unreadable" : "app");
 }
 
-export async function readEmailStatus(db: Database, context: Omit<EmailRuntimeContext, "db">): Promise<Record<EmailRowId, EmailRowStatus>> {
+export async function readEmailStatus(db: Database, context: Omit<EmailRuntimeContext, "db">): Promise<Record<MessageRowId, EmailRowStatus>> {
     const settings = await getEmailRuntimeSettings({ ...context, db });
     const [proofs, blocks] = await Promise.all([readEmailProofs(db, settings), listNotificationProviderBlocks(db)]);
-    const rows = await Promise.all(EMAIL_ROWS.map(async (row): Promise<[EmailRowId, EmailRowStatus]> => {
+    const rows = await Promise.all(MESSAGE_ROWS.map(async (row): Promise<[MessageRowId, EmailRowStatus]> => {
         const { provider, from } = settings[row];
         const block = blocks.find(({ channel, provider: name }) => channel === "email" && name === EMAIL_PAUSE[row]);
         const nobody = !provider && (row === "marketing" || !(settings.included || settings.localMailpitUrl));
@@ -60,11 +60,11 @@ export async function readEmailStatus(db: Database, context: Omit<EmailRuntimeCo
             testedAt,
         }];
     }));
-    return Object.fromEntries(rows) as Record<EmailRowId, EmailRowStatus>;
+    return Object.fromEntries(rows) as Record<MessageRowId, EmailRowStatus>;
 }
 
 /** The choice of sender whose messages wait because it refused them, or for marketing that nobody made; the store's own email first. One value for a statement that reads more. */
-export function stoppedEmailRowSql(): SQL<EmailRowId | null> {
+export function stoppedEmailRowSql(): SQL<MessageRowId | null> {
     const store = providerBlockSql({ channel: "email", provider: EMAIL_PAUSE.store });
     const marketing = providerBlockSql({ channel: "email", provider: EMAIL_PAUSE.marketing });
     return sql`CASE WHEN instr(${store}, ${EMAIL_NOT_SET_UP}) = 0 THEN 'store' WHEN ${marketing} IS NOT NULL THEN 'marketing' END`;

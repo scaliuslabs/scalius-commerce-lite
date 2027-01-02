@@ -10579,9 +10579,9 @@ export type AppDetail = AppSummary & {
         required: Array<string>;
         connection: AppProviderConnection;
         /**
-         * Whether the store uses it: a payment method checkout lists (offered), one hidden in Settings, Payments (hidden) or one that cannot charge the store currency (currency); the SMS, e-mail or WhatsApp sender the store chose (chosen), one that brings buyers' chats into the inbox and carries the replies while another sends the store's own messages (chats), or one it does not send through (not_chosen). Null for other kinds.
+         * Whether the store uses it: a payment method checkout lists (offered), one hidden in Settings, Payments (hidden) or one that cannot charge the store currency (currency); the SMS, e-mail or WhatsApp sender the store chose (chosen), one that sends only the store's marketing (marketing), one that brings buyers' chats into the inbox and carries the replies while another sends the store's own messages (chats), or one it does not send through (not_chosen). Null for other kinds.
          */
-        use: 'offered' | 'hidden' | 'currency' | 'chosen' | 'chats' | 'not_chosen' | null;
+        use: 'offered' | 'hidden' | 'currency' | 'chosen' | 'marketing' | 'chats' | 'not_chosen' | null;
     }>;
     routes: {
         admin: Array<{
@@ -77596,9 +77596,21 @@ export type GetApiV1AdminSettingsSmsResponses = {
     200: {
         success: true;
         data: {
+            /**
+             * Who sends the store's own SMS (codes, orders, staff): an app provider's `<plugin id>:<provider id>`.
+             */
             activeProvider: string | null;
             activeProviderConfigured: boolean;
+            /**
+             * Why it cannot send now, in the merchant's words.
+             */
             activeProviderError: string | null;
+            /**
+             * Who sends marketing SMS; null sends none.
+             */
+            marketingProvider: string | null;
+            marketingProviderConfigured: boolean;
+            marketingProviderError: string | null;
             revision: number;
         };
     };
@@ -77609,6 +77621,10 @@ export type GetApiV1AdminSettingsSmsResponse = GetApiV1AdminSettingsSmsResponses
 export type PostApiV1AdminSettingsSmsData = {
     body: {
         activeProvider?: string;
+        /**
+         * Who sends marketing; "" sends none.
+         */
+        marketingProvider?: '' | string;
         expectedRevision: number;
     };
     path?: never;
@@ -77671,9 +77687,21 @@ export type PostApiV1AdminSettingsSmsResponses = {
     200: {
         success: true;
         data: {
+            /**
+             * Who sends the store's own SMS (codes, orders, staff): an app provider's `<plugin id>:<provider id>`.
+             */
             activeProvider: string | null;
             activeProviderConfigured: boolean;
+            /**
+             * Why it cannot send now, in the merchant's words.
+             */
             activeProviderError: string | null;
+            /**
+             * Who sends marketing SMS; null sends none.
+             */
+            marketingProvider: string | null;
+            marketingProviderConfigured: boolean;
+            marketingProviderError: string | null;
             revision: number;
         };
     };
@@ -97497,7 +97525,7 @@ export type PostApiV1AdminAppsStopAllResponses = {
                 name: string;
             }>;
             /**
-             * What the store uses of them: payment methods checkout offers, active couriers, the chosen SMS service.
+             * What the store uses of them: payment methods checkout offers, active couriers, the chosen SMS services.
              */
             services: Array<{
                 /**
@@ -97510,6 +97538,10 @@ export type PostApiV1AdminAppsStopAllResponses = {
                  * false: its keys are missing, so it is not working today either.
                  */
                 ready: boolean;
+                /**
+                 * true: an SMS service that sends the store's marketing and nothing else.
+                 */
+                marketing: boolean;
             }>;
             /**
              * The apps that draw parts of the published theme; the store's own design shows instead.
