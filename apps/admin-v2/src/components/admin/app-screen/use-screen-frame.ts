@@ -9,7 +9,7 @@ import { getLocale } from "~/i18n";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
 import type { AppAdminSurfaces } from "~/lib/api-query-options/apps";
 import { downloadAppFile, fetchAppRoute } from "~/lib/app-route";
-import { printAppPage } from "~/lib/app-screen-print";
+import { printPage } from "~/lib/print-page";
 import { appScreenStore } from "~/lib/app-screen-store";
 
 /** A screen that has not started by now did not open. */
@@ -86,7 +86,7 @@ export function useScreenFrame({ app, screenId, person, onClose }: {
       routes: app.routes,
       store: appScreenStore(person.id, app.id),
       request: appScreenRequest(app.id, person.id),
-      print: (html) => printAppPage(html, app.imageHosts),
+      print: (html) => printPage(html, app.imageHosts),
       scan: () => new Promise((resolve) => {
         scanned.current = resolve;
         setScanning(true);

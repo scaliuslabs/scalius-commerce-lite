@@ -20,6 +20,7 @@ import {
   type ReportCell,
   type SalesMeasures,
 } from "@scalius/core/modules/analytics";
+import { readLetterhead } from "@scalius/core/modules/notifications";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import {
   ANALYTICS_COMPARISONS,
@@ -471,7 +472,7 @@ const exportRoute = createRoute({
   path: "/{reportId}/export",
   tags: ["Admin - Analytics"],
   summary: "Export an analytics report as CSV or printable HTML",
-  description: `The whole report in the requested order (at most ${ANALYTICS_REPORT_MAX_ROWS} rows and 16 MB) with a totals row, as a private spreadsheet-safe CSV, or with format html as a self-contained printable A4 document with the same headings and cells. X-Export-Limited says when the file stopped early.`,
+  description: `The whole report in the requested order (at most ${ANALYTICS_REPORT_MAX_ROWS} rows and 16 MB) with a totals row, as a private spreadsheet-safe CSV, or with format html as a printable document under the store's letterhead: every row and column, wide reports sideways, page numbers. X-Export-Limited says when the file stopped early.`,
   request: {
     params: reportPathParams,
     query: z.object({
@@ -505,6 +506,7 @@ app.openapi(exportRoute, async (c) => {
   }
   ctx.language = staffLanguage(c.req.raw);
   const { format = "csv", ...request } = query;
+  if (format === "html") ctx.letterhead = await readLetterhead(ctx.db);
   const exported = await exportAnalyticsReport(ctx, reportId, request, access(c), format);
   return c.body(csvStream(exported.artifact.chunks), 200, {
     "Content-Type": format === "html" ? "text/html; charset=utf-8" : "text/csv; charset=utf-8",
@@ -521,7 +523,7 @@ app.openapi(exportRoute, async (c) => {
     // Whether the file names customers (buyer names and phones): an agent that
     // asks for it inline reads it labelled untrusted (agent-access/artifact-delivery.ts).
     "X-Artifact-Buyer-Text": report.requiresCustomerAccess ? "true" : "false",
-    ...(format === "html" ? { "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:" } : {}),
+    ...(format === "html" ? { "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src https: http:" } : {}),
   });
 });
 

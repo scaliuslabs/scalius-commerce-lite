@@ -86,7 +86,8 @@ export interface RowsReport {
 
 export type ReportImplementation = SqlReport | RowsReport;
 
-function resolveReportSort(report: AnalyticsReportDefinition, sort?: Partial<ReportSort> | null): ReportSort {
+/** How a report is sorted: as asked, else its own way. */
+export function resolveReportSort(report: AnalyticsReportDefinition, sort?: Partial<ReportSort> | null): ReportSort {
   const key = sort?.key && report.columns.some((column) => column.key === sort.key) ? sort.key : report.defaultSort.key;
   const direction = sort?.direction === "asc" || sort?.direction === "desc"
     ? sort.direction

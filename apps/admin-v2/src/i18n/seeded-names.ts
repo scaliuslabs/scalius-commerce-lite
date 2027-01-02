@@ -1,3 +1,4 @@
+import { SEEDED_LOCATION_NAMES } from "@scalius/shared/seeded-location";
 import { defineMessages } from "./index";
 
 /**
@@ -7,6 +8,6 @@ import { defineMessages } from "./index";
  * editor that lists them loads it.
  */
 export const seededNameMessages = defineMessages({
-  en: { shp_default: "General", shp_free_delivery: "Free delivery", loc_default: "Main location" },
-  bn: { shp_default: "সাধারণ", shp_free_delivery: "ফ্রি ডেলিভারি", loc_default: "প্রধান লোকেশন" },
+  en: { shp_default: "General", shp_free_delivery: "Free delivery", loc_default: SEEDED_LOCATION_NAMES.en },
+  bn: { shp_default: "সাধারণ", shp_free_delivery: "ফ্রি ডেলিভারি", loc_default: SEEDED_LOCATION_NAMES.bn },
 });

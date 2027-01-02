@@ -3,6 +3,7 @@
 // spreadsheet-safe byte-capped artifact builder used by the order exports.
 import { reportEnumWordKey, reportTokenWordKey, type AnalyticsReportWords } from "@scalius/shared/analytics-report-words";
 import { fromMinor } from "@scalius/shared/money";
+import { locationNameIn } from "@scalius/shared/seeded-location";
 import type { AnalyticsColumn, AnalyticsReportDefinition } from "@scalius/shared/analytics-reports";
 import { createCsvArtifactBuilder, type OrderCsvArtifact } from "../../orders";
 import type { ReportCell, ReportRow } from "./engine";
@@ -19,8 +20,8 @@ export interface ReportExportWords {
   paymentMethodName?: PaymentMethodName;
 }
 
-/** One cell as the exports print it (CSV and the printable HTML share it), in the words the screen has. */
-export function cellText(column: AnalyticsColumn, row: Readonly<Record<string, ReportCell>>, decimalPlaces: number, { words, paymentMethodName }: ReportExportWords): string | number {
+/** One cell as the CSV holds it, for a computer: plain numbers, and the words the screen has. */
+export function cellText(column: AnalyticsColumn, row: Readonly<Record<string, ReportCell>>, decimalPlaces: number, { language, words, paymentMethodName }: ReportExportWords): string | number {
   const value = row[column.key] ?? null;
   if (value === null) return "";
   switch (column.type) {
@@ -38,6 +39,7 @@ export function cellText(column: AnalyticsColumn, row: Readonly<Record<string, R
       return column.enum === "paymentMethod" && paymentMethodName ? paymentMethodName(String(value)) : String(value);
     }
     default: {
+      if (column.key === "location") return locationNameIn(String(value), language);
       const key = reportTokenWordKey(column.key, String(value), row);
       return key ? words[key] : String(value);
     }
@@ -56,8 +58,8 @@ export function reportCsvHeaders(report: AnalyticsReportDefinition, currencyCode
 export interface ReportArtifactBuilder {
   append(row: ReportRow): boolean;
   appendTotals(totals: Record<string, ReportCell>): boolean;
-  /** `note` is printed under the table where the format has room for one (HTML). */
-  finish(note?: string): OrderCsvArtifact;
+  /** `notes` are what a reader must know of the numbers; a format without room for them (CSV) leaves them out. */
+  finish(notes?: readonly string[]): OrderCsvArtifact;
 }
 
 export type ReportCsvBuilder = ReportArtifactBuilder;

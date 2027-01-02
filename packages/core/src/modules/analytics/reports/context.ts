@@ -4,6 +4,7 @@
 import type { Database } from "@scalius/database/client";
 import { type StoreCurrency } from "../../settings";
 import { readStoreCurrency } from "../../markets";
+import type { Letterhead } from "@scalius/shared/paper";
 import { weekStartDay, type WeekDay } from "@scalius/shared/week-start";
 import { readStoreCountry } from "../../../utils/store-country";
 import { retryTransientD1 } from "../../../utils/transient-d1";
@@ -16,6 +17,8 @@ export interface AnalyticsContext {
   timeZone: string;
   /** The first day of a "week" bucket: the store country's (CLDR), Sunday in Bangladesh. */
   weekStart: WeekDay;
+  /** The store's country: whose digits and dates a printed report writes. */
+  country: string | null;
   now: Date;
   /**
    * A payment method's name from its provider (the request's gateways: an
@@ -25,11 +28,13 @@ export interface AnalyticsContext {
   paymentMethodName?: (id: string) => string;
   /** The staff member's language, for exports (the screen words itself). Absent: English. */
   language?: string | null;
+  /** Who writes a printed report (`readLetterhead`). Absent: nobody is named. */
+  letterhead?: { business: Letterhead; accent: string | null };
 }
 
 export async function createAnalyticsContext(db: Database, timeZone: string, now: Date = new Date()): Promise<AnalyticsContext> {
   const [currency, country] = await Promise.all([readStoreCurrency(db), readStoreCountry(db)]);
-  return { db, currency, timeZone, weekStart: weekStartDay(country), now };
+  return { db, currency, timeZone, weekStart: weekStartDay(country), country, now };
 }
 
 const ANALYTICS_RETRY_DELAYS_MS = [150, 350] as const;

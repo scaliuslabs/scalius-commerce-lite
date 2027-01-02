@@ -7,13 +7,8 @@ export interface ExportResult {
   limited: boolean;
 }
 
-/**
- * Downloads a file the API writes (an export), under the server's name for it
- * or `fallbackName`: the one way every screen does, so none forgets to say
- * that rows were left out.
- */
-export async function downloadExport(path: string, fallbackName: string, init: RequestInit = {}): Promise<ExportResult> {
-  // The file is worded in the dashboard's language, as the screen is.
+/** A file the API writes (an export, a paper), worded in the dashboard's language as the screen is. */
+export async function fetchExport(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   headers.set("Accept-Language", getLocale());
   const response = await fetch(withDashboardBasePath(path), {
@@ -23,6 +18,16 @@ export async function downloadExport(path: string, fallbackName: string, init: R
     headers,
   });
   if (!response.ok) throw new Error(`Export failed with ${response.status}`);
+  return response;
+}
+
+/**
+ * Downloads a file the API writes, under the server's name for it or
+ * `fallbackName`: the one way every screen does, so none forgets to say that
+ * rows were left out.
+ */
+export async function downloadExport(path: string, fallbackName: string, init: RequestInit = {}): Promise<ExportResult> {
+  const response = await fetchExport(path, init);
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement("a");
   link.href = url;

@@ -6143,14 +6143,14 @@ export const getApiV1AdminReports = <ThrowOnError extends boolean = false>(optio
 /**
  * Run an analytics report
  *
- * One sorted page (at most 100 rows, 10000 rows deep) of a catalogued report for a store-calendar date range, with totals over all rows. Money is decimal store currency; percent values are 0–100.
+ * One sorted page (at most 106 rows, 10000 rows deep) of a catalogued report for a store-calendar date range, with totals over all rows. Money is decimal store currency; percent values are 0–100.
  */
 export const getApiV1AdminReportsByReportId = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminReportsByReportIdData, ThrowOnError>): RequestResult<GetApiV1AdminReportsByReportIdResponses, GetApiV1AdminReportsByReportIdErrors, ThrowOnError> => (options.client ?? client).get<GetApiV1AdminReportsByReportIdResponses, GetApiV1AdminReportsByReportIdErrors, ThrowOnError>({ url: '/api/v1/admin/reports/{reportId}', ...options });
 
 /**
  * Export an analytics report as CSV or printable HTML
  *
- * The whole report in the requested order (at most 10000 rows and 16 MB) with a totals row, as a private spreadsheet-safe CSV, or with format html as a self-contained printable A4 document with the same headings and cells. X-Export-Limited says when the file stopped early.
+ * The whole report in the requested order (at most 10000 rows and 16 MB) with a totals row, as a private spreadsheet-safe CSV, or with format html as a printable document under the store's letterhead: every row and column, wide reports sideways, page numbers. X-Export-Limited says when the file stopped early.
  */
 export const getApiV1AdminReportsByReportIdExport = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminReportsByReportIdExportData, ThrowOnError>): RequestResult<GetApiV1AdminReportsByReportIdExportResponses, GetApiV1AdminReportsByReportIdExportErrors, ThrowOnError> => (options.client ?? client).get<GetApiV1AdminReportsByReportIdExportResponses, GetApiV1AdminReportsByReportIdExportErrors, ThrowOnError>({ url: '/api/v1/admin/reports/{reportId}/export', ...options });
 

@@ -23,7 +23,7 @@ import { analyticsOrderFacts } from "@scalius/database/schema";
 import { sql } from "drizzle-orm";
 import { ForbiddenError, ValidationError } from "@scalius/core/errors";
 import { num, runAnalyticsQuery, type AnalyticsContext } from "./context";
-import { iterateReportRows, runReportPage, type ReportPage, type ReportSort } from "./engine";
+import { iterateReportRows, resolveReportSort, runReportPage, type ReportPage, type ReportSort } from "./engine";
 import { REPORT_IMPLEMENTATIONS } from "./definitions";
 import { getAnalyticsOverview, type AnalyticsOverview } from "./overview";
 import { createReportCsvBuilder, type ReportArtifactBuilder } from "./csv";
@@ -152,6 +152,9 @@ export async function getAnalyticsReportPage(
   return { ...page, otherCurrencyOrders };
 }
 
+/** A report printed without its store's details names nobody. */
+const NOBODY = { companyName: "", legalName: "", addressLine1: "", addressLine2: "", city: "", stateRegion: "", postalCode: "", country: "", phone: "", email: "", taxId: "", invoiceLogoUrl: "" };
+
 /** What a report export writes: the spreadsheet CSV, or a printable HTML document. */
 export type ReportExportFormat = "csv" | "html";
 
@@ -178,7 +181,7 @@ export async function exportAnalyticsReportCsv(
 
 /**
  * The whole report (up to 10,000 rows, 16 MB) with a totals row: as CSV, or as
- * a printable HTML document with the same headings and cells.
+ * a printable document (./html) with every row and column of it.
  */
 export async function exportAnalyticsReport(
   ctx: AnalyticsContext,
@@ -195,8 +198,19 @@ export async function exportAnalyticsReport(
   const { words } = exportWords;
   const otherCurrencyOrders = readOtherCurrencyOrders(ctx, params.range);
   const builder: ReportArtifactBuilder = format === "html"
-    ? createReportHtmlBuilder(report, ctx.currency, { range: params.range, timeZone: ctx.timeZone, today }, exportWords)
+    ? createReportHtmlBuilder(report, ctx.currency, {
+        letterhead: ctx.letterhead?.business ?? { ...NOBODY },
+        accent: ctx.letterhead?.accent ?? null,
+        range: params.range,
+        granularity: params.granularity,
+        sort: resolveReportSort(report, params.sort),
+        timeZone: ctx.timeZone,
+        country: ctx.country,
+        today,
+        printedAt: ctx.now,
+      }, exportWords)
     : createReportCsvBuilder(report, ctx.currency, exportWords);
+  let notes: string[] = [];
   let totalRows = 0;
   let exported = 0;
   let totals: ReportPage["totals"] | null = null;
@@ -204,6 +218,7 @@ export async function exportAnalyticsReport(
   pages: for await (const page of iterateReportRows(ctx, reportId, REPORT_IMPLEMENTATIONS[reportId], params)) {
     totalRows = page.totalRows;
     totals = page.totals;
+    notes = page.notes;
     for (const row of page.rows) {
       if (exported >= ANALYTICS_REPORT_MAX_ROWS) {
         truncatedBy = "rows";
@@ -222,12 +237,14 @@ export async function exportAnalyticsReport(
   }
   const suffix = params.range ? `${params.range.from}_${params.range.to}` : today;
   const left = await otherCurrencyOrders;
-  const note = [
+  // What a reader of the paper must know: rows left out first, then what the screen says above its table.
+  const said = [
     truncatedBy === "none" ? null : fillReportWords(words["heading.truncated"], { shown: exported, total: totalRows }),
+    ...notes.map((note) => words[`note.${note}` as keyof typeof words] ?? null),
     left > 0 ? fillReportWords(words["heading.otherCurrency"], { count: left }) : null,
-  ].filter(Boolean).join(" ") || undefined;
+  ].filter((note): note is string => note !== null);
   return {
-    artifact: builder.finish(note),
+    artifact: builder.finish(said),
     format,
     report,
     range: params.range,
