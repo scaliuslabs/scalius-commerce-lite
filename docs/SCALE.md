@@ -135,7 +135,7 @@ Small capacity; the standard budgets are in the same file. The table is generate
 | `event-drain-lapsed-backlog-5-apps-3-webhooks` | 30 | 48 | 39 | 53 | 0 | - |
 | `order-3-line-commit-subscribers-0` | 12 | 59 | 54 | 53 | 19 | - |
 | `order-3-line-commit-subscribers-3` | 25 | 77 | 75 | 77 | 19 | - |
-| `order-3-line-commit-subscribers-8` | 23 | 76 | 85 | 97 | 19 | - |
+| `order-3-line-commit-subscribers-8` | 25 | 77 | 85 | 97 | 19 | - |
 | `order-status-change-subscribers-1` | 23 | 42 | 15 | 37 | 0 | - |
 | `order-refund-subscribers-1` | 35 | 64 | 51 | 53 | 2 | - |
 | `order-status-change-subscribers-3` | 26 | 47 | 20 | 44 | 0 | - |
@@ -146,7 +146,7 @@ Small capacity; the standard budgets are in the same file. The table is generate
 | `order-cancel-stock-subscribers-1` | 32 | 70 | 39 | 65 | 5 | - |
 | `order-full-refund-cancel-subscribers-1` | 37 | 80 | 69 | 81 | 4 | - |
 | `order-cancel-stock-subscribers-3` | 31 | 68 | 43 | 69 | 5 | - |
-| `order-full-refund-cancel-subscribers-3` | 36 | 77 | 83 | 102 | 4 | - |
+| `order-full-refund-cancel-subscribers-3` | 36 | 77 | 83 | 104 | 4 | - |
 
 <!-- capacity-budgets:end -->
 

@@ -157,6 +157,9 @@
  * refund_attempts), and the rows read by 1 to 3 with it; at three other fixed points the same
  * cases land within those ranges. order-3-line-commit-subscribers-8 reads 98 or 101 rows by the
  * run (both within one case); its worst run is 101. Standard capacity is unchanged.
+ * 2027-01-02: an order's lines draw their ids otherwise (their place in the cart first), which shifts every later id
+ * once more: order-3-line-commit-subscribers-8 now builds the customer's payload first (25 calls, 77 statements, as
+ * with three subscribers), order-full-refund-cancel-subscribers-3 reads 104 rows.
  *
  * What rules start from (2026-12-26): the three subscribers of order-3-line-commit hear every topic, so an
  * order notes each of its three SKUs once (`sellable_changes`, +3 rows written). A store where nobody listens
@@ -679,7 +682,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "event-drain-lapsed-backlog-5-apps-3-webhooks": { d1Calls: 30, d1Statements: 48, externalFetches: 3, rowsWritten: 39, rowsRead: 53, fullScans: 0 },
     "order-3-line-commit-subscribers-0": { d1Calls: 12, d1Statements: 59, externalFetches: 0, rowsWritten: 54, rowsRead: 53, fullScans: 19 },
     "order-3-line-commit-subscribers-3": { d1Calls: 25, d1Statements: 77, externalFetches: 2, rowsWritten: 75, rowsRead: 77, fullScans: 19 },
-    "order-3-line-commit-subscribers-8": { d1Calls: 23, d1Statements: 76, externalFetches: 2, rowsWritten: 85, rowsRead: 97, fullScans: 19 },
+    "order-3-line-commit-subscribers-8": { d1Calls: 25, d1Statements: 77, externalFetches: 2, rowsWritten: 85, rowsRead: 97, fullScans: 19 },
     "order-status-change-subscribers-1": { d1Calls: 23, d1Statements: 42, externalFetches: 1, rowsWritten: 15, rowsRead: 37, fullScans: 0 },
     "order-refund-subscribers-1": { d1Calls: 35, d1Statements: 64, externalFetches: 2, rowsWritten: 51, rowsRead: 53, fullScans: 2 },
     "order-status-change-subscribers-3": { d1Calls: 26, d1Statements: 47, externalFetches: 2, rowsWritten: 20, rowsRead: 44, fullScans: 0 },
@@ -690,7 +693,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-cancel-stock-subscribers-1": { d1Calls: 32, d1Statements: 70, externalFetches: 2, rowsWritten: 39, rowsRead: 65, fullScans: 5 },
     "order-full-refund-cancel-subscribers-1": { d1Calls: 37, d1Statements: 80, externalFetches: 2, rowsWritten: 69, rowsRead: 81, fullScans: 4 },
     "order-cancel-stock-subscribers-3": { d1Calls: 31, d1Statements: 68, externalFetches: 2, rowsWritten: 43, rowsRead: 69, fullScans: 5 },
-    "order-full-refund-cancel-subscribers-3": { d1Calls: 36, d1Statements: 77, externalFetches: 2, rowsWritten: 83, rowsRead: 102, fullScans: 4 },
+    "order-full-refund-cancel-subscribers-3": { d1Calls: 36, d1Statements: 77, externalFetches: 2, rowsWritten: 83, rowsRead: 104, fullScans: 4 },
   },
   standard: {
     // Cart check, 20 lines, one bundled app drawing under each line (2026-11-23): one run of the app for the

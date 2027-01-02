@@ -11,4 +11,3 @@ export function toOrderShipment(shipment: OrderShipmentDto, fallbackTimestamp: O
   const updatedAt = shipment.updatedAt ?? createdAt;
   return { ...shipment, createdAt, updatedAt, lastChecked: shipment.lastChecked ?? updatedAt };
 }
-
