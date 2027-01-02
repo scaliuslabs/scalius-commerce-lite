@@ -1,4 +1,4 @@
-import { buyerLineNames, readOrderCharges } from "../order-kernel";
+import { buyerLineNames, orderLineOrder, readOrderCharges } from "../order-kernel";
 import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import {
   agentStorefrontContexts,
@@ -608,7 +608,8 @@ export async function getAgentStorefrontReceipt(
       properties: currentLineEntries,
     }).from(orderItems)
       .leftJoin(media, eq(media.id, orderItems.productImageMediaId))
-      .where(eq(orderItems.orderId, orderId)),
+      .where(eq(orderItems.orderId, orderId))
+      .orderBy(...orderLineOrder()),
     getReceiptOrderSupportRequestStateForOrder(db, order),
   ]);
   const { paidAmountMinor: _paidAmountMinor, balanceDueMinor: _balanceDueMinor, ...orderFacts } = order;

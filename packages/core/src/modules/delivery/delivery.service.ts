@@ -36,6 +36,7 @@ import {
   assertNoActiveShipmentClaim,
   foldBuyerOrderLines,
   isShipmentClaimLeaseLive,
+  orderLineOrder,
   orderPaymentPlanStatusSql,
   requeueShipmentClaimParkedPaymentEvents,
   shipmentClaimShipmentStatusSql,
@@ -550,7 +551,8 @@ export async function readParcel(
     .leftJoin(products, eq(products.id, orderItems.productId))
     .leftJoin(productVariants, eq(productVariants.id, orderItems.variantId))
     .leftJoin(shippingProfiles, eq(shippingProfiles.id, products.shippingProfileId))
-    .where(and(eq(orderItems.orderId, orderId), eq(orderItems.fulfillmentType, "ship")));
+    .where(and(eq(orderItems.orderId, orderId), eq(orderItems.fulfillmentType, "ship")))
+    .orderBy(...orderLineOrder());
   const left = new Map(lines.map((line) => [line.id, line.left]));
   const rows = foldBuyerOrderLines(lines)
     .map((row) => ({ name: row.productName || "Product", quantity: row.lineIds.reduce((sum, id) => sum + (left.get(id) ?? 0), 0) }))

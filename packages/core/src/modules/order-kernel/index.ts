@@ -8,7 +8,7 @@
 //   attempt's own states and moves are ./refund-attempt-machine);
 // - the one writer of a payment record's status (./payment-record-move);
 // - the immutable facts apps record on an order (`order_events`), the charges they add to it (./order-charges), and what each recorded discount comes to now (./discount-now);
-// - the buyer's rows of an order (./buyer-lines: a split kit item is one row);
+// - the buyer's rows of an order (./buyer-lines: a split kit item is one row), and the order its lines stand in (./line-order);
 // - what each parcel carries (./parcel-contents), and the status an order ends in by where its units are (./order-end);
 // - what the store owes for returned goods (./return-owed), the units that may still leave (./units-left), and the money no order sum counts (./set-aside);
 // - when it was placed (./placed);
@@ -28,6 +28,7 @@ export * from "./stock-held";
 export * from "./attribute-apps";
 export * from "./buyer-lines";
 export * from "./buyer-text";
+export * from "./line-order";
 export * from "./handed-over";
 export * from "./order-end";
 export * from "./parcel-contents";

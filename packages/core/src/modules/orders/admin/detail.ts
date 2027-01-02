@@ -23,7 +23,7 @@ import {
     paymentPlans,
 } from "@scalius/database/schema";
 import { listOrderDiscountLines } from "../../promotions";
-import { beyondTotalMinorSql, orderLineBuyerName, readOrderCharges, loweredMinorSql, loweredUnitsSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnedNotChargedMinorSql, returnOwedUnitsSql, orderRiskHistorySql, parseOrderRiskHistory, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
+import { beyondTotalMinorSql, orderLineBuyerName, orderLineOrder, readOrderCharges, loweredMinorSql, loweredUnitsSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnedNotChargedMinorSql, returnOwedUnitsSql, orderRiskHistorySql, parseOrderRiskHistory, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import { listOrderHolds } from "../holds";
 import { sql, desc, eq, type SQL } from "drizzle-orm";
@@ -187,7 +187,8 @@ async function getOrderDetailsOnce(
             })
             .from(orderItems)
             .leftJoin(media, eq(media.id, orderItems.productImageMediaId))
-            .where(eq(orderItems.orderId, id)),
+            .where(eq(orderItems.orderId, id))
+            .orderBy(...orderLineOrder()),
         db
             .select({
                 orderId: deliveryShipments.orderId,

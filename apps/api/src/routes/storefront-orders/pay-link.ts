@@ -13,7 +13,7 @@ import { eq } from "drizzle-orm";
 import { media, orderItems, currentLineEntries, orders } from "@scalius/database/schema";
 import { maskPhone } from "@scalius/core/modules/notifications";
 import { refundedOfTotalMinor } from "@scalius/shared/order-summary-rows";
-import { buyerLineNames, foldBuyerOrderLines, orderPaymentPlanStatusSql, readOrderCharges, refundedMinorSql, returnedNotChargedMinorSql } from "@scalius/core/modules/order-kernel";
+import { buyerLineNames, foldBuyerOrderLines, orderLineOrder, orderPaymentPlanStatusSql, readOrderCharges, refundedMinorSql, returnedNotChargedMinorSql } from "@scalius/core/modules/order-kernel";
 import { isPayLinkToken, orderLineTypesSql, parseOrderLineTypes, readPayLink, startCheckoutOver } from "@scalius/core/modules/orders";
 import { orderMoneyAmounts, orderMoneySelection } from "@scalius/core/modules/orders/browser";
 import { publishedMediaObjectKey } from "@scalius/core/modules/media-references";
@@ -159,7 +159,7 @@ app.openapi(createRoute({
       quantity: orderItems.quantity,
       imageKey: publishedMediaObjectKey(),
       imageStatus: media.status,
-    }).from(orderItems).leftJoin(media, eq(media.id, orderItems.productImageMediaId)).where(eq(orderItems.orderId, orderId)),
+    }).from(orderItems).leftJoin(media, eq(media.id, orderItems.productImageMediaId)).where(eq(orderItems.orderId, orderId)).orderBy(...orderLineOrder()),
   ]);
   if (!order || order.deletedAt) return refuseClosedOrder(db, orderId, "Payment link not found");
   const payment = await resolvePaymentSessionRecovery(c, { orderId, proof });

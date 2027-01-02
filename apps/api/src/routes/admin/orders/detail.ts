@@ -1,7 +1,7 @@
 // One order: detail, items, payments, timeline and comments, notifications, edits, restore, recovery links and form data.
 import { readOrderLineBundle } from "@scalius/shared/line-properties";
 import { checkoutAttributeAppsSchema } from "../../../schemas/checkout-attribute-apps";
-import { beyondTotalMinorSql, discountPartsOf, discountPartStatements, orderLineBuyerName, orderSplitPlan, readCheckoutAttributeApps, unitsLeftSql } from "@scalius/core/modules/order-kernel";
+import { beyondTotalMinorSql, discountPartsOf, discountPartStatements, orderLineBuyerName, orderLineOrder, orderSplitPlan, readCheckoutAttributeApps, unitsLeftSql } from "@scalius/core/modules/order-kernel";
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
@@ -640,7 +640,8 @@ app.openapi(getItemsRoute, async (c) => {
         .from(orderItems)
         .innerJoin(orders, eq(orders.id, orderItems.orderId))
         .where(eq(orderItems.orderId, orderId))
-        .leftJoin(media, eq(orderItems.productImageMediaId, media.id));
+        .leftJoin(media, eq(orderItems.productImageMediaId, media.id))
+        .orderBy(...orderLineOrder());
 
     return ok(c, items.map(({ productImageObjectKey, productImageStatus, currencyDecimalPlaces, buyerText, ...item }) => ({
         ...item,
@@ -1023,7 +1024,8 @@ app.openapi(getFormDataRoute, (async (c: AdminRouteContext<typeof getFormDataRou
             baseUnitPriceMinor: orderItems.baseUnitPriceMinor,
         })
         .from(orderItems)
-        .where(eq(orderItems.orderId, orderId));
+        .where(eq(orderItems.orderId, orderId))
+        .orderBy(...orderLineOrder());
 
     // The edit payload contains only the exact catalog identities already on
     // the order. New item discovery is independently paginated by

@@ -3,7 +3,7 @@ import { countryDisplayName, usesDeliveryHierarchy } from "@scalius/shared/addre
 import { addressRulesFor, formatAddressLines } from "@scalius/shared/address-metadata";
 import { safeBatch, type Database } from "@scalius/database/client";
 import { deliveryShipments, orderPayments, orderReturnLines, orders, orderItems, currentLineEntries, paymentPlans } from "@scalius/database/schema";
-import { asBuyerReads, buyerLineNames, cameBackSql, foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readOrderCharges, readParcelItems, refundedMinorSql, returnedNotChargedMinorSql, returnOwedMinorSql, unitsLeftSql, orderPaymentPlanStatusSql } from "../order-kernel";
+import { asBuyerReads, buyerLineNames, cameBackSql, foldBuyerOrderLines, orderLineOrder, parcelItemsSql, type ParcelItem, readOrderCharges, readParcelItems, refundedMinorSql, returnedNotChargedMinorSql, returnOwedMinorSql, unitsLeftSql, orderPaymentPlanStatusSql } from "../order-kernel";
 import { orderGiftCardTendersColumn, orderGiftCardTendersFromJson } from "../gift-cards";
 import { orderDiscountLineStatements, resolveOrderDiscountLines } from "../promotions";
 import { normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
@@ -22,7 +22,7 @@ import { currentStoreTimeZone } from "../../utils/store-time-zone";
 import { formatOrderNumberIn } from "@scalius/shared/order-utils";
 import { storeAddressLine } from "@scalius/shared/store-address";
 import { formatBdMobile } from "@scalius/shared/phone-input";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { MESSAGE_COPY, requestCopy, type MessageLanguage } from "./message-copy";
 import { messageFactColumns, overtakenBy } from "./message-truth";
 import type { OrderNotificationType, OvertakingFact } from "./notification-types";
@@ -215,7 +215,7 @@ function orderFactStatements(db: Database, input: OrderMessageInput) {
   } }).from(orders)
     .leftJoin(orderItems, eq(orderItems.orderId, orders.id))
     .where(eq(orders.id, orderId))
-    .orderBy(asc(orderItems.createdAt), asc(orderItems.id));
+    .orderBy(...orderLineOrder());
   // The discount lines the receipt reads.
   return [rows, ...orderDiscountLineStatements(db, orderId)] as const;
 }

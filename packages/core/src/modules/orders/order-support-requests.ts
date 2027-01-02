@@ -19,7 +19,7 @@ import {
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { ConflictError, ValidationError } from "@scalius/core/errors";
 import { listOrderRefundAttempts, summarizeActiveRefundOperation } from "../payments";
-import { buyerLineNames, noActiveRefundAttemptForOrderIdCondition } from "../order-kernel";
+import { buyerLineNames, noActiveRefundAttemptForOrderIdCondition, orderLineOrder } from "../order-kernel";
 import {
   cancellationUnavailableReason,
   CUSTOMER_REQUEST_ACTION_COPY,
@@ -121,6 +121,7 @@ export async function readReturnableOrderLines(db: Database, orderId: string): P
     })
     .from(orderItems)
     .where(eq(orderItems.orderId, orderId))
+    .orderBy(...orderLineOrder())
     .all());
 }
 

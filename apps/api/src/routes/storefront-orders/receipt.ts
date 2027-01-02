@@ -1,6 +1,6 @@
 // Order lookup OTP, the guest receipt, and the account-owner receipt proof.
 import { checkoutAttributeAppsSchema } from "../../schemas/checkout-attribute-apps";
-import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, pricedForMethodSql, readOrderCharges, readCheckoutAttributeApps, returnedNotChargedMinorSql, unitsLeftSql } from "@scalius/core/modules/order-kernel";
+import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, orderLineOrder, pricedForMethodSql, readOrderCharges, readCheckoutAttributeApps, returnedNotChargedMinorSql, unitsLeftSql } from "@scalius/core/modules/order-kernel";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { refundedOfTotalMinor } from "@scalius/shared/order-summary-rows";
 import { createRoute } from "../../openapi/route";
@@ -370,7 +370,8 @@ app.openapi(orderLookupStatusRoute, async (c) => {
       })
       .from(orderItems)
       .leftJoin(media, eq(media.id, orderItems.productImageMediaId))
-      .where(eq(orderItems.orderId, order.id)),
+      .where(eq(orderItems.orderId, order.id))
+      .orderBy(...orderLineOrder()),
     getBuyerOrderTracking(db, order),
     readCustomerIdentity(db),
   ]);
@@ -679,7 +680,8 @@ app.openapi(getOrderReceiptRoute, async (c) => {
       })
       .from(orderItems)
       .leftJoin(media, eq(media.id, orderItems.productImageMediaId))
-      .where(eq(orderItems.orderId, id)),
+      .where(eq(orderItems.orderId, id))
+      .orderBy(...orderLineOrder()),
     getReceiptOrderSupportRequestStateForOrder(db, order),
     listOrderDiscountLines(db, id),
     getBuyerOrderTracking(db, order),

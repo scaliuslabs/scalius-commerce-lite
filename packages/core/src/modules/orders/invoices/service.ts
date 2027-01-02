@@ -23,7 +23,7 @@ import {
   ServiceUnavailableError,
   ValidationError,
 } from "@scalius/core/errors";
-import { foldBuyerOrderLines, unitsLeftSql, writeOrderRows } from "../../order-kernel";
+import { foldBuyerOrderLines, orderLineOrder, unitsLeftSql, writeOrderRows } from "../../order-kernel";
 import { getBusinessSettings } from "../../settings";
 import { readInvoiceOrderSource, readInvoiceOrderToday } from "./order-reader";
 import {
@@ -178,7 +178,7 @@ async function slipToday(db: Database, orderId: string): Promise<Pick<InvoiceDoc
     .from(orderItems)
     .leftJoin(productVariants, eq(productVariants.id, orderItems.variantId))
     .where(eq(orderItems.orderId, orderId))
-    .orderBy(asc(orderItems.createdAt), asc(orderItems.id)), { sum: ["sent", "left"] });
+    .orderBy(...orderLineOrder()), { sum: ["sent", "left"] });
   const units = (pick: (line: (typeof lines)[number]) => number) => {
     const some = lines.flatMap((line) => pick(line) > 0 ? [{ itemId: line.id, quantity: pick(line) }] : []);
     return some.length > 0 ? some : undefined;
