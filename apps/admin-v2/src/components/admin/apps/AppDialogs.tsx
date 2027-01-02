@@ -42,13 +42,18 @@ interface DialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-/** What buyers lose with this app: the ways to pay checkout offers now, and the store's text messages. */
+/** What the store loses with this app: the ways to pay checkout offers now, its text messages, and what else it sends through the app. */
 function AppServicesLost({ app }: { app: AppDetail }) {
   const t = useMessages(appsLifecycleMessages);
   const locale = useLocale();
   const running = (app.providers ?? []).filter((provider) => app.status === "active" && providerConfigured(app, provider));
-  const named = (use: "offered" | "chosen") => formatList(running.filter((provider) => provider.use === use).map((provider) => provider.name), locale);
-  const lines = [["stopAllPayments", named("offered")], ["stopAllSms", named("chosen")]].filter((line): line is ["stopAllPayments" | "stopAllSms", string] => Boolean(line[1]));
+  const named = (lost: (provider: AppDetail["providers"][number]) => boolean) => formatList(running.filter(lost).map((provider) => provider.name), locale);
+  const lines = ([
+    ["stopAllPayments", named(({ use }) => use === "offered")],
+    ["stopAllSms", named(({ kind, use }) => kind === "sms" && use === "chosen")],
+    ["stopAllMarketingSms", named(({ kind, use }) => kind === "sms" && use === "marketing")],
+    ["stopAllSenders", named(({ kind, use }) => kind !== "sms" && (use === "chosen" || use === "marketing"))],
+  ] as const).filter(([, names]) => names);
   if (lines.length === 0) return null;
   return (
     <Alert variant="warning" data-app-services-lost>

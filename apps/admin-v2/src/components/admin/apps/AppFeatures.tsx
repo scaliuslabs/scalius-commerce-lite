@@ -42,6 +42,7 @@ import { PROVIDER_CAPABILITY, isAppProviderKind } from "./app-capabilities";
 import {
   featureGroup,
   featureProviders,
+  sendsMarketingOnly,
   itemSettingKeys,
   lastJobRun,
   SERVICE_HEALTH,
@@ -201,6 +202,7 @@ export function DisableFeatureDialog({ app, feature, open, onOpenChange }: Featu
   const t = useMessages(appFeaturesMessages);
   const result = useAppMutationResult(app);
   const group = featureGroup(feature);
+  const effect = group === "sms" && sendsMarketingOnly(featureProviders(app, feature)) ? "marketing" : group;
   const disable = useCommand({
     mutationFn: () => disableAppFeature(app, feature.id),
     onSuccess: ({ app: next, hookError }) => {
@@ -218,7 +220,7 @@ export function DisableFeatureDialog({ app, feature, open, onOpenChange }: Featu
         <AlertDialogHeader>
           <AlertDialogTitle>{t("disableTitle", { name: feature.name })}</AlertDialogTitle>
           <AlertDialogDescription>
-            {group === "other" ? null : `${t(`disableEffect_${group}`)} `}
+            {effect === "other" ? null : `${t(`disableEffect_${effect}`)} `}
             {t("disableBody", { app: app.name, name: feature.name })}
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -290,6 +292,7 @@ export function RunningDetail({ app, item, form, canManage, health, inRow = true
         ) : links.length === 0 ? <p className="text-body text-muted-foreground">{t("noSettings")}</p> : null}
         {unused ? <p className="text-body text-muted-foreground">{t(`unusedHelp_${unused}`)}</p> : null}
         {active && providers.some((provider) => provider.use === "chats") ? <p className="text-body text-muted-foreground">{t("chatsHelp")}</p> : null}
+        {active && sendsMarketingOnly(providers) ? <p className="text-body text-muted-foreground">{t("marketingHelp")}</p> : null}
         {links.length > 0 ? <div className="flex flex-col items-start gap-1 text-body">{links}</div> : null}
         {tested.map((provider) => <ConnectionCheck key={provider.id} app={app} provider={provider} named={tested.length > 1} incomplete={health?.status === "setup"} />)}
         {health?.status === "error" ? (

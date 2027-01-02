@@ -41,7 +41,7 @@ export const Route = createFileRoute("/admin/settings/notifications")({
       ...(part === "staffAlerts" ? [queryClient.ensureQueryData(webPushQuery)] : []),
       ...(part === "emailSenders" ? [loadEmailSenders(), queryClient.ensureQueryData(emailQuery)] : []),
       ...(part === "sending"
-        ? [queryClient.ensureQueryData(smsQuery), queryClient.ensureQueryData(appProvidersQuery("messaging"))]
+        ? [queryClient.ensureQueryData(smsQuery), ...(["sms", "messaging"] as const).map((kind) => queryClient.ensureQueryData(appProvidersQuery(kind)))]
         : []),
     ]);
     return { title: part ? translate(settingsSubPageMessages, part) : null };

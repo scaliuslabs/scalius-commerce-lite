@@ -10,7 +10,6 @@ import {
   putApiV1AdminSettingsNotificationChannels,
   putApiV1AdminSettingsNotificationChannelsAdminChannels,
 } from "@scalius/api-client/sdk";
-import { isQualifiedProviderId, parseQualifiedProviderId } from "@scalius/shared/plugins/providers/ids";
 import { isReady } from "@scalius/shared/readiness";
 import { toLatinDigits } from "@scalius/shared/phone-input";
 import { Alert } from "~/components/ui/alert";
@@ -25,7 +24,7 @@ import { useSettingsForm } from "~/hooks/use-settings-form";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
 import { apiData, type ApiBody, type ApiResult } from "~/lib/api";
-import { appProvidersQuery } from "~/lib/api-query-options/app-providers";
+import { appProvidersQuery, type AppProvider } from "~/lib/api-query-options/app-providers";
 import {
   authQuery,
   customerRulesQuery,
@@ -52,13 +51,13 @@ import {
   type CustomerRules,
   type NotificationEventGroup,
 } from "./notification-channel-policy";
-import { AppProviderStatus, appProviderOption } from "./AppProviderStatus";
+import { AppProviderBadge, AppProviderStatus, appProviderOption } from "./AppProviderStatus";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { webPushMessages } from "~/i18n/settings-web-push";
 import { SettingsCard, SettingsDialog, SettingsField, SettingsRow, SettingsCardLoading } from "./SettingsPage";
-import { SwitchedOffServices } from "./SwitchedOffServices";
+import { SwitchedOffServices, useSwitchedOffServices } from "./SwitchedOffServices";
 import { SENDING_DIALOG } from "./sending-dialogs";
-import { FieldRow } from "~/components/ui/field";
+import { FieldGroup, FieldRow } from "~/components/ui/field";
 import { appProviderSetupPath } from "~/components/admin/apps/app-sections";
 import { problemsAt } from "~/components/admin/shared/SaveBar";
 
@@ -358,45 +357,122 @@ export function StaffNotificationsCard() {
 
 // ── Sending: SMS ────────────────────────────────────────────────────────
 
+/** Every SMS gateway is an installed app's (the Bangladesh gateways: the Bangladesh pack). */
+const useSmsApps = () => useQuery({ ...appProvidersQuery("sms"), enabled: useProviderPortAccess("sms").canView }).data;
+
+/**
+ * Who sends the store's own SMS and who its marketing, as for email: SMS is
+ * prepaid, so a campaign through the one service could spend the balance that
+ * codes and orders need. Either may be chosen without the other.
+ */
 function SmsFields() {
   const t = useMessages(notificationsMessages);
   const common = useMessages(settingsMessages);
   const { values, setValue } = useSettingsForm<SmsSettings>({
     queryKey: smsQuery.queryKey,
     fetchFn: smsQuery.queryFn,
-    saveFn: ({ activeProvider }, expectedRevision) =>
-      apiData(postApiV1AdminSettingsSms({ body: { activeProvider: activeProvider ?? undefined, expectedRevision } })),
+    // "": nobody sends marketing.
+    saveFn: (_draft, expectedRevision, changed) =>
+      apiData(postApiV1AdminSettingsSms({
+        body: {
+          expectedRevision,
+          ...changed(({ activeProvider, marketingProvider }) => ({ activeProvider: activeProvider ?? undefined, marketingProvider: marketingProvider ?? "" })),
+        },
+      })),
     invalidateQueryKeys: [customerRulesQuery.queryKey],
     defaultValues: {} as SmsSettings,
     errorMessage: common("saveFailed"),
     canEdit: useCanEditNotifications(),
-    // A choice is complete when it names an app provider; whether it can send shows below it.
-    problems: ({ activeProvider }) => problemsAt({ "sms-provider": !isQualifiedProviderId(activeProvider) && t("chooseSmsProvider") }),
   });
-  // Every SMS gateway is an installed app's (the Bangladesh gateways: the Bangladesh pack).
-  const apps = useQuery({ ...appProvidersQuery("sms"), enabled: useProviderPortAccess("sms").canView }).data ?? [];
+  const apps = useSmsApps();
+  const { activeProvider: store, marketingProvider: marketing } = values;
+  const nothing = apps?.length === 0 && !store && !marketing;
+  return (
+    <FieldGroup>
+      {nothing ? <NoSmsApps /> : (
+        <>
+          <SmsChoice
+            id="sms-provider"
+            label={t("smsStore")}
+            help={t("smsStoreAbout")}
+            value={store}
+            apps={apps}
+            error={values.activeProviderError}
+            onChange={(id) => setValue("activeProvider", id)}
+          />
+          <div className="space-y-4 border-t border-border pt-4">
+            <SmsChoice
+              id="sms-marketing-provider"
+              label={t("smsMarketing")}
+              help={t("smsMarketingAbout")}
+              value={marketing}
+              apps={apps}
+              nobody
+              same={marketing === store}
+              error={values.marketingProviderError}
+              onChange={(id) => setValue("marketingProvider", id || null)}
+            />
+          </div>
+        </>
+      )}
+      {/* For either choice, so a section of its own. */}
+      <div className={nothing ? "empty:hidden" : "border-t border-border pt-4 empty:hidden"}>
+        {/* Turned on here while no service that is on sends the store's own, it does; else the merchant says what it sends. */}
+        <SwitchedOffServices kind="sms" onTurnedOn={(id) => { if (!apps?.some((app) => app.id === store)) setValue("activeProvider", id); }} />
+      </div>
+    </FieldGroup>
+  );
+}
+
+/** One choice, with how the service it names stands. */
+function SmsChoice({ id, label, help, value, apps = [], nobody = false, same = false, error, onChange }: {
+  id: string;
+  label: string;
+  help: string;
+  value: string | null;
+  apps?: readonly AppProvider[];
+  /** "Nobody" is a choice, the first. */
+  nobody?: boolean;
+  /** The choice above names the same service and has its settings and its test: here, what sharing it means. */
+  same?: boolean;
+  /** Why the saved service cannot send, for one that no app offers any more. */
+  error: string | null;
+  onChange: (id: string) => void;
+}) {
+  const t = useMessages(notificationsMessages);
   const appT = useMessages(appProvidersMessages);
-  const provider = values.activeProvider;
-  const app = apps.find((candidate) => candidate.id === provider);
+  const app = apps.find((candidate) => candidate.id === value);
   return (
     <>
-      <SettingsField id="sms-provider" label={t("smsProvider")} help={apps.length === 0 ? t("smsNoApps") : undefined}>
+      <SettingsField id={id} label={<span className="flex items-center gap-2">{label}{app ? <AppProviderBadge provider={app} /> : null}</span>} help={help}>
         <SearchableSelect
-          id="sms-provider"
-          value={provider ?? ""}
+          id={id}
+          value={value ?? ""}
           placeholder={t("chooseSmsProvider")}
-          onValueChange={(value) => {
-            setValue("activeProvider", value);
-          }}
+          onValueChange={onChange}
           triggerClassName="w-full"
-          options={apps.map((candidate) => appProviderOption(candidate, appT))}
+          options={[
+            ...(nobody ? [{ value: "", label: t("smsNobody"), help: t("smsNobodyHelp") }] : []),
+            ...apps.map((candidate) => appProviderOption(candidate, appT)),
+          ]}
         />
       </SettingsField>
-      {app ? <AppProviderStatus provider={app} /> : null}
-      <SwitchedOffServices kind="sms" onTurnedOn={(id) => setValue("activeProvider", id)} />
-      {provider && !app && values.activeProviderError ? (
-        <Alert variant="warning">{values.activeProviderError}</Alert>
-      ) : null}
+      {app ? same ? <p className="text-body">{t("smsSameBalance")}</p> : <AppProviderStatus provider={app} named={false} />
+        : value && error ? <Alert variant="warning">{error}</Alert>
+        : null}
+    </>
+  );
+}
+
+/** Nothing to choose from yet: turn on a service an app here brings (they are listed under it), or add an app that has one. */
+function NoSmsApps() {
+  const t = useMessages(notificationsMessages);
+  const here = useSwitchedOffServices("sms").length > 0;
+  const canSeeApps = useHasPermission(ADMIN_PERMISSIONS.APPS_VIEW);
+  return (
+    <>
+      <p className="text-body text-muted-foreground">{t(here ? "smsTurnOne" : "smsAddApp")}</p>
+      {!here && canSeeApps ? <Button variant="outline" className="self-start" asChild><Link to="/admin/apps">{t("smsOpenApps")}</Link></Button> : null}
     </>
   );
 }
@@ -519,17 +595,20 @@ export function SendingCard() {
   const rules = useQuery(customerRulesQuery);
   const sms = useQuery(smsQuery);
   const canSeeApps = useHasPermission(ADMIN_PERMISSIONS.APPS_VIEW);
-  // An app's name is read only when the saved choice is an app.
-  const smsAccess = useProviderPortAccess("sms");
-  const smsApps = useQuery({ ...appProvidersQuery("sms"), enabled: smsAccess.canView && isQualifiedProviderId(sms.data?.activeProvider) });
+  const smsApps = useSmsApps();
   if (!rules.data) return null;
-  const smsName = sms.data?.activeProvider
-    ? smsApps.data?.find((candidate) => candidate.id === sms.data.activeProvider)?.name ?? null
-    : null;
+  const smsName = (id: string | null) => smsApps?.find((candidate) => candidate.id === id)?.name;
+  const status = (ready: boolean, detail?: string) => (ready ? detail || t("ready") : t("notSetUp"));
+  const { activeProvider: store = null, marketingProvider: marketing = null } = sms.data ?? {};
   // A chosen gateway that cannot send (its app is not installed, active or set up): say why, where to fix it.
-  const smsBlocked = sms.data?.activeProvider && !sms.data.activeProviderConfigured ? sms.data.activeProviderError : null;
-  const smsPluginId = parseQualifiedProviderId(sms.data?.activeProvider)?.pluginId ?? null;
-  const status = (ready: boolean, detail?: string | null) => (ready ? detail || t("ready") : t("notSetUp"));
+  const storeStopped = store && !sms.data?.activeProviderConfigured ? sms.data?.activeProviderError : null;
+  const marketingStopped = marketing && !sms.data?.marketingProviderConfigured ? sms.data?.marketingProviderError : null;
+  // One reason for both (one service, or one app that stopped) is said once.
+  const oneReason = storeStopped === marketingStopped;
+  const blocked = [
+    { id: store, sms: t(oneReason ? "sms" : "smsStore"), reason: storeStopped },
+    { id: marketing, sms: t("smsMarketing"), reason: oneReason ? null : marketingStopped },
+  ].filter(({ reason }) => reason);
   return (
     <SettingsCard id="sending"
       rows={
@@ -541,7 +620,10 @@ export function SendingCard() {
               <SettingsRow
                 label={t("sms")}
                 disabled={!canEditNotifications || !sms.data}
-                value={status(isReady(rules.data.sms), smsName)}
+                value={[
+                  status(isReady(rules.data.sms), smsName(store)),
+                  ...(!marketing ? [] : [marketing === store ? t("smsRowBoth") : t("smsRowMarketing", { state: status(sms.data!.marketingProviderConfigured, smsName(marketing)) })]),
+                ].join(" · ")}
               />
             }
           >
@@ -557,18 +639,18 @@ export function SendingCard() {
         </>
       }
     >
-      {smsBlocked ? (
-        <Alert variant="warning">
+      {blocked.length > 0 ? blocked.map(({ id, sms: what, reason }) => (
+        <Alert key={what} variant="warning">
           <span className="flex flex-col items-start gap-1">
-            <span>{t("smsBlocked", { reason: smsBlocked })}</span>
-            {canSeeApps && smsPluginId ? (
+            <span>{t("smsBlocked", { sms: what, reason: reason! })}</span>
+            {canSeeApps ? (
               <Button type="button" variant="link" asChild>
-                <Link to={appProviderSetupPath(sms.data?.activeProvider ?? "")}>{t("smsOpenApp")}</Link>
+                <Link to={appProviderSetupPath(id!)}>{t("smsOpenApp")}</Link>
               </Button>
             ) : null}
           </span>
         </Alert>
-      ) : null}
+      )) : null}
     </SettingsCard>
   );
 }

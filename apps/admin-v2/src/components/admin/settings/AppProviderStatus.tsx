@@ -62,11 +62,19 @@ export function appProviderState(provider: { readiness: { usable: boolean }; con
 const STATE_VARIANT = { ready: "success", untested: "attention", testFailed: "destructive", notReady: "warning" } as const;
 const STATE_LABEL = { ready: "ready", untested: "untested", testFailed: "connectionFailed", notReady: "notReady" } as const;
 
+/** A provider's status as its badge: beside its name, or beside the label of the field that chose it. */
+export function AppProviderBadge({ provider }: { provider: AppProvider }) {
+  const t = useMessages(appProvidersMessages);
+  const state = appProviderState(provider);
+  return <Badge variant={STATE_VARIANT[state]}>{t(STATE_LABEL[state])}</Badge>;
+}
+
 /**
  * `onTested`: what else reads this provider's stored test (the couriers list
  * reads it into each courier's readiness) and must refetch after a test.
+ * `named={false}`: the field right above names it, with its badge (`AppProviderBadge`).
  */
-export function AppProviderStatus({ provider, onTested }: { provider: AppProvider; onTested?: () => Promise<unknown> | void }) {
+export function AppProviderStatus({ provider, named = true, onTested }: { provider: AppProvider; named?: boolean; onTested?: () => Promise<unknown> | void }) {
   const t = useMessages(appProvidersMessages);
   const queryClient = useQueryClient();
   // Tested with whatever tests the port's built-in providers.
@@ -80,20 +88,21 @@ export function AppProviderStatus({ provider, onTested }: { provider: AppProvide
     ]),
   });
   const usable = provider.readiness.usable;
-  const state = appProviderState(provider);
   return (
     <div className="space-y-3">
-      <div className="flex items-start gap-3">
-        <AppIcon src={provider.icon} size="sm" />
-        <div className="min-w-0 flex-1 space-y-1">
-          <p className="text-body font-medium">{provider.name}</p>
-          <div className="flex flex-wrap items-center gap-2">
-            {/* A test can take the provider's whole deadline: say it is running, not the stale state. */}
-            {test.isPending ? <Badge variant="info">{t("testing")}</Badge> : <Badge variant={STATE_VARIANT[state]}>{t(STATE_LABEL[state])}</Badge>}
-            <ProvidedByChip pluginId={provider.pluginId} appName={provider.appName} />
+      {named ? (
+        <div className="flex items-start gap-3">
+          <AppIcon src={provider.icon} size="sm" />
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="text-body font-medium">{provider.name}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              {/* A test can take the provider's whole deadline: say it is running, not the stale state. */}
+              {test.isPending ? <Badge variant="info">{t("testing")}</Badge> : <AppProviderBadge provider={provider} />}
+              <ProvidedByChip pluginId={provider.pluginId} appName={provider.appName} />
+            </div>
           </div>
         </div>
-      </div>
+      ) : null}
       {!usable && provider.readiness.blockedReason ? <Alert variant="warning">{provider.readiness.blockedReason}</Alert> : null}
       <div className="flex flex-wrap items-center gap-2">
         <AppProviderSetupButton provider={provider} />

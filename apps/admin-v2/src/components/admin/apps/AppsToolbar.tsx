@@ -42,14 +42,15 @@ function StopAllLoses({ apps }: { apps: AppSummary[] }) {
   const locale = useLocale();
   const { data, isPending } = useQuery(stopAllPreviewQueryOptions());
   if (isPending) return <p className="text-body text-muted-foreground" role="status">{t("stopAllChecking")}</p>;
-  const named = (kind: "payment" | "courier" | "sms") => formatList((data?.services ?? []).filter((service) => service.kind === kind).map((service) => service.ready ? service.name : t("stopAllNotSetUp", { name: service.name })), locale);
+  const named = (kind: "payment" | "courier" | "sms", marketing = false) => formatList((data?.services ?? []).filter((service) => service.kind === kind && service.marketing === marketing).map((service) => service.ready ? service.name : t("stopAllNotSetUp", { name: service.name })), locale);
   const themes = apps.filter((app) => data?.themeApps.includes(app.id)).map((app) => localizedApp(app, locale).name);
   const lines = data ? [
     ["stopAllPayments", named("payment")],
     ["stopAllCouriers", named("courier")],
     ["stopAllSms", named("sms")],
+    ["stopAllMarketingSms", named("sms", true)],
     ["stopAllTheme", formatList(themes, locale)],
-  ].filter((line): line is ["stopAllPayments" | "stopAllCouriers" | "stopAllSms" | "stopAllTheme", string] => Boolean(line[1])) : [];
+  ].filter((line): line is ["stopAllPayments" | "stopAllCouriers" | "stopAllSms" | "stopAllMarketingSms" | "stopAllTheme", string] => Boolean(line[1])) : [];
   if (data && lines.length === 0) return null;
   return (
     <Alert variant="warning">
