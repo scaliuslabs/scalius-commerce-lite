@@ -57,7 +57,7 @@ import { notificationsDocument } from "./documents";
 import { issuePayLink } from "../order-kernel";
 import { getNotificationChannels, getOrderWhatsAppTemplateSettings } from "./channel-settings";
 import { getNotificationTemplates } from "./notification-templates.service";
-import { deliverWebPush, readPushSubscriptions, sendAppPush, sendWebPushNotification, webPushPayload, webPushSender } from "./web-push";
+import { deliverWebPush, pushAddresses, readPushSubscriptions, sendAppPush, sendWebPushNotification, webPushPayload, webPushSender } from "./web-push";
 import { retryIdempotentWrite } from "../../utils/transient-d1";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 
@@ -374,7 +374,7 @@ async function sendStaffWebPush(db: Database, env: Env, spec: AdminPushSpec, per
         if (!sender) return [];
         // Conversation retries keep the first fanout's users, including after
         // reassignment. Current resource permission still gates every device.
-        const subscriptions = await readPushSubscriptions(db, {
+        const subscriptions = await readPushSubscriptions(db, sender.addresses, {
             audience: "staff", requiredPermission: permission,
             ...(spec.outboxId && spec.receipt.notificationType === "conversation_message" ? { staffAlertId: spec.outboxId } : {}),
         });
@@ -1028,9 +1028,10 @@ async function sendOrderWebPush(options: {
                 send: async (target) => send(createProviderClientReference(target)),
             })];
         }
-        const subscriptions = await readPushSubscriptions(db, { audience: "customer", customerIds: [customerId] });
+        const env = (options.env ?? {}) as Record<string, unknown>;
+        const subscriptions = await readPushSubscriptions(db, pushAddresses(env), { audience: "customer", customerIds: [customerId] });
         if (subscriptions.length === 0) return [];
-        const sender = await webPushSender((options.env ?? {}) as Record<string, unknown>);
+        const sender = await webPushSender(env);
         if (!sender) return [];
         const { path, ...message } = await options.message();
         const payload = webPushPayload({
