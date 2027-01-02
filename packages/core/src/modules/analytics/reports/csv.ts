@@ -47,7 +47,7 @@ export function cellText(column: AnalyticsColumn, row: Readonly<Record<string, R
 }
 
 /** The screen's headings, with the unit a bare number in a file needs. */
-export function reportCsvHeaders(report: AnalyticsReportDefinition, currencyCode: string, words: AnalyticsReportWords): string[] {
+function reportCsvHeaders(report: AnalyticsReportDefinition, currencyCode: string, words: AnalyticsReportWords): string[] {
   return report.columns.map((column) => {
     const label = words[`column.${column.key}` as keyof AnalyticsReportWords] ?? column.key;
     return column.type === "money" ? `${label} (${currencyCode})` : column.type === "percent" ? `${label} (%)` : label;
